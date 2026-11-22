@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.23.1 — 2026-11-22
+
+- Onda (was Fino; free, not yet released) joins the family table:
+  `dev.hehehai.onda`, URL scheme `onda`, team ActNow, no product page yet.
+  `dev.hehehai.onda.dev` is its Dev build, other suffixes Test builds.
+- New capability `registry.CapVideoTemplate` ("video.template"): videos
+  made from templates; such an app opens
+  `<scheme>://template/<slug>?v=<version>`.
+
 ## v0.23.0 — 2026-11-21
 
 A new package for the apps' move to MyGo 0.10 (ActNow's fork,

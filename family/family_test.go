@@ -317,6 +317,11 @@ func TestParseBundleID(t *testing.T) {
 		{"dev.hehehai.inboxly.dev", "inboxly", Dev, nil},
 		{"dev.hehehai.inboxly.e2e", "inboxly", Test, nil},
 		{"dev.hehehai.inboxly.engine", "inboxly", "", ErrComponent},
+		{"dev.hehehai.onda", "onda", Release, nil},
+		{"dev.hehehai.onda.dev", "onda", Dev, nil},
+		{"dev.hehehai.onda.dev.s1b", "onda", Test, nil},
+		{"dev.hehehai.onda.helper", "onda", "", ErrComponent},
+		{"dev.hehehai.ondax", "", "", ErrNotFamily},
 		{"Dev.Hehehai.Dicta", "dicta", Release, nil},
 		{"dev.hehehai.auralink.helper", "auralink", "", ErrComponent},
 		{"dev.hehehai.dicta.engine", "dicta", "", ErrComponent},
@@ -356,6 +361,9 @@ func TestParseBundleID(t *testing.T) {
 	}
 	if a, _ := AppByID("inboxly"); a.Name != "Inboxly" || a.TeamID != TeamActNow || a.URLScheme != "inboxly" || a.BundleID != "dev.hehehai.inboxly" || a.ProductURL != "https://actnow.dev/inboxly" {
 		t.Error("Inboxly row")
+	}
+	if a, _ := AppByID("onda"); a.Name != "Onda" || a.TeamID != TeamActNow || a.URLScheme != "onda" || a.BundleID != "dev.hehehai.onda" || a.ProductURL != "" {
+		t.Error("Onda row")
 	}
 }
 

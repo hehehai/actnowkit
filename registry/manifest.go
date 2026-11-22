@@ -61,6 +61,11 @@ const (
 	// mailto:<address>[?subject=…&body=…] and <scheme>://compose[?to=…&subject=…&body=…]
 	// (a new message, not sent) and <scheme>://thread?id=<message id>.
 	CapMail = "mail"
+	// CapVideoTemplate: videos made from templates (a template's slots
+	// filled with the user's media and text, rendered locally). Such an
+	// app opens <scheme>://template/<slug>?v=<version> (a template of the
+	// app's online catalogue, at that version).
+	CapVideoTemplate = "video.template"
 )
 
 // Link keys of Manifest.Links.

@@ -156,7 +156,7 @@ func TestMailManifest(t *testing.T) {
 		t.Fatalf("%d manifests, errs %v", len(ms), errs)
 	}
 	got := ms[0]
-	if got.App != "inboxly" || got.URLScheme != "inboxly" || !got.Has(CapMail) || got.Has(CapLibrary) {
+	if got.App != "inboxly" || got.URLScheme != "inboxly" || !got.Has(CapMail) || got.Has(CapLibrary) || got.Has(CapVideoTemplate) {
 		t.Errorf("%+v", got)
 	}
 }

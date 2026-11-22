@@ -21,7 +21,7 @@ type App struct {
 
 // Teams of the family (spec §17 Q1).
 const (
-	TeamActNow  = "779M533DL5" // AudioSmith, Auralink, Dicta, Pik, HereNow, CaptionCraft, Paralign, Refto, Inboxly
+	TeamActNow  = "779M533DL5" // AudioSmith, Auralink, Dicta, Pik, HereNow, CaptionCraft, Paralign, Refto, Inboxly, Onda
 	TeamVoxtNew = "RY2TQTYSKQ" // VoxtNew
 )
 
@@ -46,6 +46,8 @@ var Apps = []App{
 	// product page is still actnow.dev/act until the site has a Refto page.
 	{ID: "refto", Name: "Refto", BundleID: "dev.hehehai.refto", URLScheme: "refto", ProductURL: "https://actnow.dev/act", TeamID: TeamActNow},
 	{ID: "inboxly", Name: "Inboxly", BundleID: "dev.hehehai.inboxly", URLScheme: "inboxly", ProductURL: "https://actnow.dev/inboxly", TeamID: TeamActNow},
+	// Onda (was Fino): free; no product page yet.
+	{ID: "onda", Name: "Onda", BundleID: "dev.hehehai.onda", URLScheme: "onda", ProductURL: "", TeamID: TeamActNow},
 }
 
 // AppByID finds an app of the table by id ("dicta").
