@@ -16,9 +16,8 @@ import (
 
 // Metrics of the design, in DIPs.
 const (
-	padX     = 18
-	tileSide = 92
-	labelW   = 96
+	padX     = 20
+	tileSide = 80
 )
 
 func (w *Window) frame(c *ui.Context) *frame {
@@ -56,21 +55,21 @@ func (w *Window) View(c *ui.Context) {
 }
 
 // header is the window's head: the app's icon, the title and to whom it
-// goes, the close button.
+// goes. The native window provides its own close traffic light.
 func (w *Window) header(f *frame, title string) {
 	c, p := f.c, f.p
-	ui.Row(c.Key("fb-head")).AlignItems(ui.Center).Gap(10).Padding(16, padX, 6, padX).Shrink(0).DragWindow().Children(func() {
+	topPad := float32(14)
+	if c.TitleBar().Height > 0 {
+		topPad = 4
+	}
+	ui.Row(c.Key("fb-head")).AlignItems(ui.Center).Gap(10).Padding(topPad, padX, 12, padX).Shrink(0).DragWindow().Children(func() {
 		w.icon(f)
 		ui.Column(c).Grow(1).MinWidth(0).Gap(1).Children(func() {
 			ui.Text(c, title).FontSize(15).FontWeight(600).TextColor(p.Text).Role(ui.RoleHeading)
 			ui.Text(c, w.tx(w.texts.WindowSub)).FontSize(12).TextColor(p.TextMuted)
 		})
-		x := ui.ButtonBase(c.Key("fb-close")).Size(24, 24).Radius(6).Label(w.tx(w.texts.Close)).Shrink(0)
-		x.Children(func() { cross(c, 14, 1.5, p.TextMuted) })
-		if x.Clicked() {
-			w.Close()
-		}
 	})
+	ui.Box(c).Height(1).Background(p.Separator).Shrink(0)
 }
 
 func (w *Window) icon(f *frame) {
@@ -101,27 +100,29 @@ func (w *Window) formPage(f *frame) {
 	w.header(f, title)
 	busy := w.busy() || w.failed()
 	ui.Scroll(c.Key("fb-body")).Grow(1).MinHeight(0).Children(func() {
-		ui.Column(c).Padding(8, padX, 12, padX).Children(func() {
+		ui.Column(c).Padding(14, padX, 14, padX).Gap(14).Children(func() {
 			if w.f.Report != nil {
 				w.contextCard(f)
 			}
-			ui.Row(c.Key("fb-kind")).AlignItems(ui.Center).Gap(12).Margin(10, 0).Children(func() {
-				f.label(w.tx(w.texts.Kind)).Width(labelW).Shrink(0)
+			ui.Row(c.Key("fb-kind")).AlignItems(ui.Center).Gap(12).Children(func() {
+				f.label(w.tx(w.texts.Kind)).Grow(1).MinWidth(0)
 				labels := make([]string, len(feedback.Kinds))
 				for i, k := range feedback.Kinds {
 					labels[i] = w.tx(w.kindText(k))
 				}
 				f.segmented("fb-kind-seg", &w.f.Kind, labels...).Label(w.tx(w.texts.Kind)).Disabled(busy)
 			})
-			f.label(w.tx(w.texts.Body)).Margin(10, 0, 4, 0)
-			h := float32(112)
-			if w.f.Report != nil {
-				h = 76
-			}
-			ui.TextArea(c.Key("fb-body-in"), &w.f.Body).Height(h).Placeholder(w.tx(w.texts.BodyPlaceholder)).
-				Label(w.tx(w.texts.Body)).Background(p.Raised).Border(1, p.Border).Radius(f.r+1).Padding(8, 10).
-				FontSize(f.fs).TextColor(p.Text).Disabled(busy)
-			w.problemLine(f, "fb-body-problem", feedback.ProblemBodyShort, feedback.ProblemBodyLong, feedback.ProblemKind)
+			ui.Column(c).Gap(6).Children(func() {
+				f.label(w.tx(w.texts.Body))
+				h := float32(104)
+				if w.f.Report != nil {
+					h = 76
+				}
+				ui.TextArea(c.Key("fb-body-in"), &w.f.Body).Height(h).Placeholder(w.tx(w.texts.BodyPlaceholder)).
+					Label(w.tx(w.texts.Body)).Background(p.Raised).Border(1, p.Border).Radius(f.r+1).Padding(8, 10).
+					FontSize(f.fs).TextColor(p.Text).Disabled(busy)
+				w.problemLine(f, "fb-body-problem", feedback.ProblemBodyShort, feedback.ProblemBodyLong, feedback.ProblemKind)
+			})
 			w.attachments(f, busy)
 			w.options(f, busy)
 		})
@@ -147,7 +148,7 @@ func (w *Window) contextCard(f *frame) {
 	c, p := f.c, f.p
 	r := w.f.Report
 	bg, line := p.DangerBG, ui.RGBA(p.Danger.R, p.Danger.G, p.Danger.B, 0.35)
-	ui.Column(c.Key("fb-context")).Background(bg).Border(1, line).Radius(f.r+3).Padding(10, 12).Margin(6, 0, 10, 0).Gap(8).Children(func() {
+	ui.Column(c.Key("fb-context")).Background(bg).Border(1, line).Radius(f.r+3).Padding(10, 12).Gap(8).Children(func() {
 		ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
 			ui.Box(c).Size(16, 16).Radius(8).Background(p.Danger).AlignItems(ui.Center).Justify(ui.Center).Shrink(0).Children(func() {
 				ui.Text(c, "!").FontSize(11).FontWeight(700).TextColor(ui.Hex("#ffffff"))
@@ -247,39 +248,70 @@ func (w *Window) attachments(f *frame, busy bool) {
 	if w.f.Video != "" {
 		nVid = 1
 	}
-	ui.Row(c.Key("fb-att-head")).AlignItems(ui.End).Margin(12, 0, 0, 0).Children(func() {
-		f.label(w.tx(w.texts.Attachments)).Grow(1)
-		if nImg+nVid > 0 {
-			f.muted(w.tx(w.texts.AttachCount, "images", strconv.Itoa(nImg), "videos", strconv.Itoa(nVid)))
-		}
-	})
-	grid := ui.Row(c.Key("fb-grid")).Gap(8).Margin(8, 0, 4, 0)
-	grid.Children(func() {
-		for i, path := range w.files() {
-			w.tile(f, i, path, busy)
-		}
-		if (nImg < feedback.MaxImages || nVid == 0) && !busy {
-			add := ui.ButtonBase(c.Key("fb-add")).Size(tileSide, tileSide).Radius(f.r+3).Border(1.5, p.BorderStrong).BorderStyle(ui.BorderDashed).
-				Column().AlignItems(ui.Center).Justify(ui.Center).Gap(4).Padding(0, 6).Shrink(0).Label(w.tx(w.texts.AddFiles))
-			add.Children(func() {
-				plus(c, 18, 1.2, p.TextMuted).Margin(0, 0, 2, 0)
-				ui.Text(c, w.tx(w.texts.Add)).FontSize(11.5).TextColor(p.TextMuted).TextAlign(ui.Center)
-				ui.Text(c, w.tx(w.texts.AddSub)).FontSize(11.5).TextColor(p.TextMuted).TextAlign(ui.Center)
-			})
-			if add.Clicked() {
-				w.pickFiles()
+	ui.Column(c).Gap(6).Children(func() {
+		ui.Row(c.Key("fb-att-head")).AlignItems(ui.End).Children(func() {
+			f.label(w.tx(w.texts.Attachments)).Grow(1)
+			if nImg+nVid > 0 {
+				f.muted(w.tx(w.texts.AttachCount, "images", strconv.Itoa(nImg), "videos", strconv.Itoa(nVid)))
 			}
+		})
+		grid := ui.Row(c.Key("fb-grid")).Gap(8)
+		grid.Children(func() {
+			if nImg+nVid == 0 {
+				if !busy {
+					addLabel := w.tx(w.texts.Add)
+					if sub := w.tx(w.texts.AddSub); sub != "" {
+						if w.zh() {
+							addLabel += sub
+						} else {
+							addLabel += " " + sub
+						}
+					}
+					add := ui.ButtonBase(c.Key("fb-add")).Grow(1).MinWidth(0).Radius(f.r+2).Background(p.Raised).
+						Border(1, p.BorderStrong).BorderStyle(ui.BorderDashed).
+						AlignItems(ui.Center).Justify(ui.Start).Gap(10).Padding(10, 12).Label(w.tx(w.texts.AddFiles))
+					add.Children(func() {
+						ui.Box(c).Size(28, 28).Radius(f.r).Background(p.Track).AlignItems(ui.Center).Justify(ui.Center).Shrink(0).Children(func() {
+							plus(c, 13, 1.4, p.TextSecondary)
+						})
+						ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
+							ui.Text(c, addLabel).FontSize(f.fs).FontWeight(500).TextColor(p.Text)
+							f.muted(w.tx(w.texts.AttachHint))
+						})
+					})
+					if add.Clicked() {
+						w.pickFiles()
+					}
+				}
+				return
+			}
+			for i, path := range w.files() {
+				w.tile(f, i, path, busy)
+			}
+			if (nImg < feedback.MaxImages || nVid == 0) && !busy {
+				add := ui.ButtonBase(c.Key("fb-add")).Size(tileSide, tileSide).Radius(f.r+2).Border(1, p.BorderStrong).BorderStyle(ui.BorderDashed).
+					Column().AlignItems(ui.Center).Justify(ui.Center).Gap(3).Padding(0, 6).Shrink(0).Label(w.tx(w.texts.AddFiles))
+				add.Children(func() {
+					plus(c, 16, 1.3, p.TextMuted).Margin(0, 0, 2, 0)
+					ui.Text(c, w.tx(w.texts.Add)).FontSize(11).TextColor(p.TextMuted).TextAlign(ui.Center)
+				})
+				if add.Clicked() {
+					w.pickFiles()
+				}
+			}
+		})
+		if fs := grid.DroppedFiles(); len(fs) > 0 && !busy {
+			w.addFiles(fs)
 		}
+		if nImg+nVid > 0 {
+			f.muted(w.tx(w.texts.AttachHint))
+		}
+		if w.fileErr != "" {
+			ui.Text(c.Key("fb-file-err"), w.fileErr).FontSize(f.fs - 1.5).TextColor(p.Danger)
+		}
+		w.problemLine(f, "fb-files-problem", feedback.ProblemTooManyImages, feedback.ProblemImageMissing, feedback.ProblemImageTooLarge,
+			feedback.ProblemImageType, feedback.ProblemVideoMissing, feedback.ProblemVideoTooLarge, feedback.ProblemVideoType)
 	})
-	if fs := grid.DroppedFiles(); len(fs) > 0 && !busy {
-		w.addFiles(fs)
-	}
-	f.muted(w.tx(w.texts.AttachHint))
-	if w.fileErr != "" {
-		ui.Text(c.Key("fb-file-err"), w.fileErr).FontSize(f.fs-1.5).TextColor(p.Danger).Margin(4, 0, 0, 0)
-	}
-	w.problemLine(f, "fb-files-problem", feedback.ProblemTooManyImages, feedback.ProblemImageMissing, feedback.ProblemImageTooLarge,
-		feedback.ProblemImageType, feedback.ProblemVideoMissing, feedback.ProblemVideoTooLarge, feedback.ProblemVideoType)
 }
 
 // tile is an attachment's thumbnail: a click previews it, ✕ removes it.
@@ -322,37 +354,40 @@ func (w *Window) tile(f *frame, i int, path string, busy bool) {
 	}
 }
 
-// options are the email and the diagnostics.
+// options are the email and the diagnostics, grouped in a single settings card.
 func (w *Window) options(f *frame, busy bool) {
 	c, p := f.c, f.p
-	ui.Box(c).Height(1).Background(p.Separator).Margin(12, 0, 4, 0).Shrink(0)
-	ui.Row(c.Key("fb-email")).AlignItems(ui.Center).Gap(12).Padding(8, 0).Children(func() {
-		ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-			f.text(w.tx(w.texts.Email))
-			desc := w.tx(w.texts.EmailNeeded)
-			if w.who.Linked && w.who.EmailHint != "" {
-				desc = w.tx(w.texts.EmailLinked, "email", w.who.EmailHint)
-			}
-			f.muted(desc)
+	ui.Column(c.Key("fb-options")).Background(p.Raised).Border(1, p.Separator).Radius(f.r + 3).Children(func() {
+		ui.Column(c).Padding(11, 14).Children(func() {
+			ui.Row(c.Key("fb-email")).AlignItems(ui.Center).Gap(14).Children(func() {
+				ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
+					f.text(w.tx(w.texts.Email))
+					desc := w.tx(w.texts.EmailNeeded)
+					if w.who.Linked && w.who.EmailHint != "" {
+						desc = w.tx(w.texts.EmailLinked, "email", w.who.EmailHint)
+					}
+					f.muted(desc)
+				})
+				ph := w.tx(w.texts.EmailPlaceholder)
+				if w.who.Linked {
+					ph = w.tx(w.texts.Optional)
+				}
+				ui.TextInput(c.Key("fb-email-in"), &w.f.Email).Placeholder(ph).Label(w.tx(w.texts.Email)).Width(210).Shrink(1).MinWidth(140).
+					Background(p.Background).Border(1, p.Border).Radius(f.r).Padding(7, 10).FontSize(f.fs).Disabled(busy)
+			})
+			w.problemLine(f, "fb-email-problem", feedback.ProblemEmailRequired, feedback.ProblemEmailInvalid)
 		})
-		ph := w.tx(w.texts.EmailPlaceholder)
-		if w.who.Linked {
-			ph = w.tx(w.texts.Optional)
-		}
-		ui.TextInput(c.Key("fb-email-in"), &w.f.Email).Placeholder(ph).Label(w.tx(w.texts.Email)).Width(230).Shrink(1).MinWidth(140).
-			Background(p.Raised).Border(1, p.Border).Radius(f.r+1).Padding(8, 10).FontSize(f.fs).Disabled(busy)
-	})
-	w.problemLine(f, "fb-email-problem", feedback.ProblemEmailRequired, feedback.ProblemEmailInvalid)
-	ui.Box(c).Height(1).Background(p.Separator).Shrink(0)
-	ui.Row(c.Key("fb-diag")).AlignItems(ui.Center).Gap(12).Padding(8, 0).Children(func() {
-		ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-			f.text(w.tx(w.texts.Diagnostics))
-			f.muted(w.tx(w.texts.DiagnosticsHint))
-			if f.link("fb-diag-preview", w.tx(w.texts.Preview), f.fs-1).Clicked() {
-				w.openDiagnosticsSheet()
-			}
+		ui.Box(c).Height(1).Background(p.Separator).Shrink(0)
+		ui.Row(c.Key("fb-diag")).AlignItems(ui.Center).Gap(14).Padding(11, 14).Children(func() {
+			ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
+				f.text(w.tx(w.texts.Diagnostics))
+				f.muted(w.tx(w.texts.DiagnosticsHint))
+				if f.link("fb-diag-preview", w.tx(w.texts.Preview), f.fs-1).Margin(2, 0, 0, 0).Clicked() {
+					w.openDiagnosticsSheet()
+				}
+			})
+			f.toggle("fb-diag-switch", &w.f.Diagnostics, w.tx(w.texts.Diagnostics)).Disabled(busy)
 		})
-		f.toggle("fb-diag-switch", &w.f.Diagnostics, w.tx(w.texts.Diagnostics)).Disabled(busy)
 	})
 }
 
@@ -361,7 +396,7 @@ func (w *Window) options(f *frame, busy bool) {
 func (w *Window) footer(f *frame) {
 	c, p := f.c, f.p
 	ui.Box(c).Height(1).Background(p.Separator).Shrink(0)
-	ui.Row(c.Key("fb-foot")).AlignItems(ui.Center).Gap(8).Padding(12, padX, 16, padX).Background(p.Raised).Shrink(0).Children(func() {
+	ui.Row(c.Key("fb-foot")).AlignItems(ui.Center).Gap(10).Padding(12, padX).Background(p.Raised).Shrink(0).Children(func() {
 		left := ui.Column(c).Grow(1).MinWidth(0).Gap(3)
 		switch {
 		case w.busy():
@@ -481,7 +516,7 @@ func (w *Window) donePage(f *frame) {
 		).FontSize(f.fs).TextColor(p.TextMuted).TextAlign(ui.Center).MaxWidth(460).Selectable()
 	})
 	ui.Box(c).Height(1).Background(p.Separator).Shrink(0)
-	ui.Row(c.Key("fb-foot")).AlignItems(ui.Center).Gap(8).Padding(12, padX, 16, padX).Background(p.Raised).Shrink(0).Children(func() {
+	ui.Row(c.Key("fb-foot")).AlignItems(ui.Center).Gap(10).Padding(12, padX).Background(p.Raised).Shrink(0).Children(func() {
 		ui.Box(c).Grow(1)
 		if w.doneID != "" && f.button("fb-view", w.tx(w.texts.ViewIt)).Clicked() {
 			w.openThread(w.doneID)

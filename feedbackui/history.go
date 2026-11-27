@@ -16,7 +16,11 @@ import (
 // pageHead is the head of the second pages: Back, the title, an action.
 func (w *Window) pageHead(f *frame, title, sub string, back func(), action func()) {
 	c, p := f.c, f.p
-	ui.Row(c.Key("fb-page-head")).AlignItems(ui.Center).Gap(8).Padding(14, padX, 8, padX).Shrink(0).DragWindow().Children(func() {
+	topPad := float32(14)
+	if c.TitleBar().Height > 0 {
+		topPad = 4
+	}
+	ui.Row(c.Key("fb-page-head")).AlignItems(ui.Center).Gap(8).Padding(topPad, padX, 12, padX).Shrink(0).DragWindow().Children(func() {
 		b := ui.ButtonBase(c.Key("fb-back")).Size(26, 26).Radius(6).Label(w.tx(w.texts.Back)).Shrink(0)
 		b.Children(func() { chevron(c, 16, 1.8, -1, p.TextSecondary) })
 		if b.Clicked() {
@@ -30,11 +34,6 @@ func (w *Window) pageHead(f *frame, title, sub string, back func(), action func(
 		})
 		if action != nil {
 			action()
-		}
-		x := ui.ButtonBase(c.Key("fb-close")).Size(24, 24).Radius(6).Label(w.tx(w.texts.Close)).Shrink(0)
-		x.Children(func() { cross(c, 14, 1.5, p.TextMuted) })
-		if x.Clicked() {
-			w.Close()
 		}
 	})
 	ui.Box(c).Height(1).Background(p.Separator).Shrink(0)
@@ -189,7 +188,7 @@ func (w *Window) threadPage(f *frame) {
 		})
 	})
 	ui.Box(c).Height(1).Background(p.Separator).Shrink(0)
-	ui.Column(c.Key("fb-reply")).Padding(12, padX, 16, padX).Gap(8).Background(p.Raised).Shrink(0).Children(func() {
+	ui.Column(c.Key("fb-reply")).Padding(12, padX).Gap(8).Background(p.Raised).Shrink(0).Children(func() {
 		if w.thread != nil {
 			ui.TextArea(c.Key("fb-reply-in"), &w.replyText).Height(64).Placeholder(w.tx(w.texts.YourReply)).Label(w.tx(w.texts.YourReply)).
 				Background(p.Background).Border(1, p.Border).Radius(f.r+1).Padding(8, 10).FontSize(f.fs).Disabled(w.replying)

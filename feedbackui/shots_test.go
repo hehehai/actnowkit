@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/hehehai/actnowkit/feedback"
@@ -26,7 +27,7 @@ func TestShots(t *testing.T) {
 		t.Skip("FBUI_SHOTS not set")
 	}
 	os.MkdirAll(out, 0o755)
-	scenes := []string{"empty", "files", "preview", "video", "entry", "context", "sending", "done"}
+	scenes := []string{"empty", "files", "preview", "video", "entry", "context", "sending", "done", "history", "sheet"}
 	for i, scene := range scenes {
 		for _, lang := range []string{"en", "zh"} {
 			for _, dark := range []bool{false, true} {
@@ -84,8 +85,19 @@ func shot(t *testing.T, scene, lang string, dark bool) image.Image {
 		e.w.mine = "shot"
 		e.w.history = []feedback.HistoryEntry{{ID: "fb_1"}, {ID: "fb_2"}}
 		e.w.stateChanged(feedback.State{Phase: feedback.Sent, Current: &feedback.Submission{LocalID: "shot", ID: "fb_1", Number: "FB-1042"}})
+	case "history":
+		e.w.Open(feedback.Prefill{})
+		e.w.refreshed = true
+		e.w.history = []feedback.HistoryEntry{
+			{Item: feedback.Item{ID: "fb_1", Number: "FB-1042", Kind: feedback.KindBug, Status: feedback.StatusWaitingUser, Summary: body, Messages: 2, CreatedAt: time.Now().Add(-24 * time.Hour)}, SeenMessages: 1},
+			{Item: feedback.Item{ID: "fb_2", Number: "FB-1018", Kind: feedback.KindIdea, Status: feedback.StatusResolved, Summary: map[string]string{"en": "Support custom keyboard shortcuts for quick capture", "zh": "希望支持自定义全局快捷键快速记录"}[lang], Messages: 1, CreatedAt: time.Now().Add(-72 * time.Hour)}, SeenMessages: 1},
+		}
+		e.w.page = pageHistory
+	case "sheet":
+		e.w.Open(feedback.Prefill{})
+		e.w.openDiagnosticsSheet()
 	}
-	if scene != "done" {
+	if scene != "done" && scene != "history" {
 		e.w.history = []feedback.HistoryEntry{{ID: "fb_1"}, {ID: "fb_2"}}
 	}
 	tt.Frame()

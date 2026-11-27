@@ -450,7 +450,8 @@ func TestOpenIsOneWindow(t *testing.T) {
 	}
 	e.frame()
 	e.has("Report this problem")
-	e.click("Close")
+	// Closing the native window keeps the draft (unlike Cancel).
+	e.w.Close()
 	if e.w.IsOpen() || e.host.closed != 1 {
 		t.Fatal("not closed")
 	}

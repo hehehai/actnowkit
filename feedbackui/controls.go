@@ -35,7 +35,7 @@ func (f *frame) button(key, label string) ui.Element {
 	if f.th.Button != nil {
 		return f.th.Button(c, label)
 	}
-	b := ui.ButtonBase(c).Padding(6, 14).Radius(f.r).Background(f.p.Background).Border(1, f.p.Border).Label(label).Shrink(0)
+	b := ui.ButtonBase(c).Padding(6, 15).Radius(f.r).Background(f.p.Background).Border(1, f.p.Border).Label(label).Shrink(0)
 	b.Children(func() {
 		ui.Text(f.c, label).FontSize(f.fs).FontWeight(500).TextColor(f.p.Text).NoWrap()
 	})
@@ -48,12 +48,15 @@ func (f *frame) primary(key, label string, disabled bool) ui.Element {
 	if f.th.PrimaryButton != nil {
 		return f.th.PrimaryButton(c, label).Disabled(disabled)
 	}
-	b := ui.ButtonBase(c).Padding(6, 14).Radius(f.r).Background(f.p.PrimaryFill).Border(1, f.p.PrimaryFill).Label(label).Shrink(0).Disabled(disabled)
+	bg, border, fg := f.p.PrimaryFill, f.p.PrimaryFill, f.p.PrimaryText
 	if disabled {
-		b.Opacity(0.45)
+		// MyGo already dims disabled controls; use a clear neutral surface
+		// instead of stacking extra opacity on top of inverted primary colors.
+		bg, border, fg = f.p.Separator, f.p.Border, f.p.Text
 	}
+	b := ui.ButtonBase(c).Padding(6, 15).Radius(f.r).Background(bg).Border(1, border).Label(label).Shrink(0).Disabled(disabled)
 	b.Children(func() {
-		ui.Text(f.c, label).FontSize(f.fs).FontWeight(500).TextColor(f.p.PrimaryText).NoWrap()
+		ui.Text(f.c, label).FontSize(f.fs).FontWeight(500).TextColor(fg).NoWrap()
 	})
 	return b
 }
@@ -76,7 +79,7 @@ func (f *frame) segmented(key string, sel *int, labels ...string) ui.Element {
 	row.Children(func() {
 		for i, l := range labels {
 			on := i == *sel
-			b := ui.ButtonBase(f.c.Key(i)).Padding(4, 12).Radius(f.r - 1).Role(ui.RoleRadio).Checked(on).Label(l)
+			b := ui.ButtonBase(f.c.Key(i)).Padding(4, 13).Radius(f.r - 1).Role(ui.RoleRadio).Checked(on).Label(l)
 			if on {
 				b.Background(f.p.SegmentOn).Shadow(0, 1, 2, 0, f.p.Shadow)
 			}

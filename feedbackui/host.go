@@ -15,10 +15,10 @@ import (
 
 // Size of the window, in DIPs.
 const (
-	WindowWidth     = 600
-	WindowHeight    = 760
-	WindowMinWidth  = 520
-	WindowMinHeight = 520
+	WindowWidth     = 560
+	WindowHeight    = 640
+	WindowMinWidth  = 480
+	WindowMinHeight = 480
 )
 
 // host is the window on screen (a MyGo window; tests have their own).

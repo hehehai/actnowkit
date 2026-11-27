@@ -56,9 +56,9 @@ func (w *Window) sheetLayer(f *frame) {
 	c, p := f.c, f.p
 	cw, ch := c.Size()
 	ui.DialogBase(c.Key("fb-sheet"), &w.sheet.open, func(backdrop, panel ui.Element) {
-		backdrop.Background(ui.RGBA(0, 0, 0, 0.3))
-		panel.Width(min(cw-40, 560)).MaxHeight(ch-40).Background(p.Background).Radius(12).Border(1, p.Border).
-			Shadow(0, 12, 40, 0, ui.RGBA(0, 0, 0, 0.3)).Padding(16, padX).Gap(10).Label(w.sheet.title)
+		backdrop.Background(ui.RGBA(0, 0, 0, 0.45))
+		panel.Width(min(cw-40, 520)).MaxHeight(ch-40).Background(p.Background).Radius(12).Border(1, p.Border).
+			Shadow(0, 12, 40, 0, ui.RGBA(0, 0, 0, 0.35)).Padding(16, padX).Gap(12).Label(w.sheet.title)
 		panel.Children(func() {
 			ui.Column(c).Gap(2).Shrink(0).Children(func() {
 				ui.Text(c, w.sheet.title).FontSize(15).FontWeight(600).TextColor(p.Text).Role(ui.RoleHeading)
