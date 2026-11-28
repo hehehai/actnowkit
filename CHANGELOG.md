@@ -1,5 +1,29 @@
 # Changelog
 
+## v0.23.5 — 2026-11-28
+
+Windows snapshot linking without Developer Mode / symlink privilege:
+
+- `hfhub`: `linkSnapshot` (`cache_files.go`) now tries a relative symlink
+  first (`os.Symlink`) and, if symlink creation fails (e.g. Windows
+  `ERROR_PRIVILEGE_NOT_HELD` without Developer Mode or administrator
+  privileges), resolves the real blob path relative to the link's parent
+  directory and falls back to a hard link (`os.Link`, zero extra disk
+  space on the same volume), then to an atomic copy (`copyFileAtomic`) if
+  hard-linking also fails (e.g. cross-volume). Existing snapshot entries
+  are checked via `os.Lstat` / `os.SameFile` (and slash-normalized
+  `os.Readlink`) so valid symlinks and hard links are preserved while
+  stale entries are replaced cleanly, and failed new snapshots clean up
+  their `.incomplete` staging directory.
+- `hfhub`: `Verify` (`local.go`) now cleans up damaged non-symlink
+  (hard-linked or copied) snapshot entries and their corresponding blob
+  under the blob lock so `Status` reports `Partial` and a subsequent
+  `Download` repairs them.
+- `models`: `Check` (`status.go`) deduplicates hard-linked files via
+  `os.SameFile` when computing snapshot bytes, and `usedBlobNames`
+  (`decide.go`) recognizes hard-linked snapshot entries in other
+  snapshots so shared blobs are preserved on delete.
+
 ## v0.23.4 — 2026-11-28
 
 Windows free disk space preflight in `hfhub`:

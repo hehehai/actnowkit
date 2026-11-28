@@ -290,21 +290,57 @@ func snapshotBlobs(snap string) map[string]int64 {
 	return out
 }
 
-// usedBlobNames are the blob names (base names of link targets) linked by
-// the snapshots of repoDir other than skip.
+type blobEntry struct {
+	name string
+	info os.FileInfo
+}
+
+// usedBlobNames are the blob names (base names of link targets, or blobs
+// sharing identity with hard-linked snapshot entries) linked by the snapshots
+// of repoDir other than skip.
 func usedBlobNames(repoDir, skip string) (used map[string]bool, others int) {
 	used = map[string]bool{}
 	snaps := filepath.Join(repoDir, "snapshots")
 	entries, _ := os.ReadDir(snaps)
+	var blobInfos map[int64][]blobEntry
+	loadBlobs := func() map[int64][]blobEntry {
+		if blobInfos != nil {
+			return blobInfos
+		}
+		blobInfos = map[int64][]blobEntry{}
+		if bes, err := os.ReadDir(filepath.Join(repoDir, "blobs")); err == nil {
+			for _, be := range bes {
+				if be.IsDir() || strings.Contains(be.Name(), ".incomplete") {
+					continue
+				}
+				if fi, err := be.Info(); err == nil && fi.Mode().IsRegular() {
+					blobInfos[fi.Size()] = append(blobInfos[fi.Size()], blobEntry{name: be.Name(), info: fi})
+				}
+			}
+		}
+		return blobInfos
+	}
 	for _, e := range entries {
 		if !e.IsDir() || e.Name() == skip || e.Name() == skip+".incomplete" {
 			continue
 		}
 		others++
 		_ = filepath.WalkDir(filepath.Join(snaps, e.Name()), func(p string, d fs.DirEntry, err error) error {
-			if err == nil && d.Type()&fs.ModeSymlink != 0 {
+			if err != nil || d.IsDir() {
+				return nil
+			}
+			if d.Type()&fs.ModeSymlink != 0 {
 				if t, err := os.Readlink(p); err == nil {
 					used[filepath.Base(t)] = true
+				}
+				return nil
+			}
+			if fi, err := os.Lstat(p); err == nil && fi.Mode().IsRegular() {
+				for _, b := range loadBlobs()[fi.Size()] {
+					if os.SameFile(fi, b.info) {
+						used[b.name] = true
+						break
+					}
 				}
 			}
 			return nil

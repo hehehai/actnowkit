@@ -209,15 +209,49 @@ func (c *Client) verifyOne(ctx context.Context, e Entry, removed *bool) ([]strin
 		}
 		bad = append(bad, f.Path)
 		// Only a blob of this repo's blobs/, under its lock.
-		name := filepath.Base(blob)
-		if real, err := filepath.EvalSymlinks(blobsDir); err != nil || filepath.Dir(blob) != real {
+		realBlobs, realErr := filepath.EvalSymlinks(blobsDir)
+		if realErr == nil && filepath.Dir(blob) == realBlobs {
+			name := filepath.Base(blob)
+			bl, err := models.TryLockBlob(hub, e.Repo, name, c.who(models.OpVerify))
+			if err != nil {
+				continue // being downloaded (or repaired) right now
+			}
+			if removeFile(blob) == nil {
+				*removed = true
+			}
+			bl.Release()
 			continue
 		}
-		bl, err := models.TryLockBlob(hub, e.Repo, name, c.who(models.OpVerify))
+		// Non-symlink snapshot entry (e.g. hard link or copied fallback on
+		// Windows without symlink privilege): remove the damaged snapshot
+		// entry and, if blobs/<f.blob> is the same file or also corrupt,
+		// remove the blob under its lock so Download repairs it.
+		linkFi, lerr := os.Lstat(link)
+		if lerr != nil || !linkFi.Mode().IsRegular() || f.blob == "" {
+			continue
+		}
+		bl, err := models.TryLockBlob(hub, e.Repo, f.blob, c.who(models.OpVerify))
 		if err != nil {
 			continue // being downloaded (or repaired) right now
 		}
-		if os.Remove(blob) == nil {
+		expectedBlob := filepath.Join(blobsDir, f.blob)
+		if blobFi, berr := os.Stat(expectedBlob); berr == nil {
+			removeBlob := os.SameFile(linkFi, blobFi)
+			if !removeBlob {
+				blobOK, cerr := checkBlob(ctx, expectedBlob, f)
+				if cerr != nil && ctx.Err() != nil {
+					bl.Release()
+					return nil, ctx.Err()
+				}
+				if cerr == nil && !blobOK {
+					removeBlob = true
+				}
+			}
+			if removeBlob && removeFile(expectedBlob) == nil {
+				*removed = true
+			}
+		}
+		if removeFile(link) == nil {
 			*removed = true
 		}
 		bl.Release()

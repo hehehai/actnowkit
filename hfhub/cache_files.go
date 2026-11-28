@@ -92,10 +92,112 @@ func writeAtomic(path string, data []byte) error {
 	return nil
 }
 
-// linkSnapshot makes snapshots/<commit>/<path> → ../../blobs/<blob> for
-// every file. A new snapshot is built beside its place and renamed in, so
-// it is never half there; one that exists (made by another tool) gets the
-// links it lacks.
+// Hooks for testing symlink/hardlink fallback behaviour across platforms.
+var (
+	snapshotSymlink  = os.Symlink
+	snapshotHardlink = os.Link
+)
+
+// resolveLinkTarget resolves a (possibly relative, slash-separated) symlink
+// target relative to link's parent directory and returns a clean absolute path
+// suitable for os.Link or copying. Never pass a relative symlink target
+// directly to os.Link, because os.Link resolves relative paths against the
+// process working directory rather than link's parent directory.
+func resolveLinkTarget(link, target string) string {
+	p := filepath.FromSlash(target)
+	if !filepath.IsAbs(p) {
+		p = filepath.Join(filepath.Dir(link), p)
+	}
+	p = filepath.Clean(p)
+	if abs, err := filepath.Abs(p); err == nil {
+		return abs
+	}
+	return p
+}
+
+// copyFileAtomic streams src to a temporary file in dst's directory, closes it,
+// and renames it into place so dst is never half-written.
+func copyFileAtomic(src, dst string) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+
+	tmp, err := os.CreateTemp(filepath.Dir(dst), "."+filepath.Base(dst)+".tmp-*")
+	if err != nil {
+		return err
+	}
+	tmpPath := tmp.Name()
+	if _, err := io.Copy(tmp, in); err != nil {
+		tmp.Close()
+		_ = removeFile(tmpPath)
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		_ = removeFile(tmpPath)
+		return err
+	}
+	if err := renameReplace(tmpPath, dst); err != nil {
+		_ = removeFile(tmpPath)
+		return err
+	}
+	return nil
+}
+
+// linkSnapshotFile creates the snapshot entry at link pointing to target
+// (a relative slash-separated path such as "../../blobs/<blob>").
+//
+// It prefers a relative symlink (matching huggingface_hub). When symlink
+// creation fails (e.g. Windows without Developer Mode / SeCreateSymbolicLinkPrivilege,
+// ERROR_PRIVILEGE_NOT_HELD), it resolves the real blob path relative to link's
+// parent directory and falls back to an NTFS/POSIX hard link (zero extra disk
+// space on the same volume), and if hard-linking also fails (e.g. cross-volume
+// or unsupported filesystem), falls back to an atomic copy.
+func linkSnapshotFile(target, link string) error {
+	blobPath := resolveLinkTarget(link, target)
+
+	if fi, err := os.Lstat(link); err == nil {
+		if fi.Mode()&os.ModeSymlink != 0 {
+			if cur, rerr := os.Readlink(link); rerr == nil && filepath.ToSlash(cur) == target {
+				return nil
+			}
+		} else if fi.Mode().IsRegular() {
+			if blobFi, serr := os.Stat(blobPath); serr == nil && os.SameFile(fi, blobFi) {
+				return nil
+			}
+		}
+		if fi.IsDir() {
+			if err := os.RemoveAll(link); err != nil {
+				return err
+			}
+		} else if err := removeFile(link); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+	} else if !os.IsNotExist(err) {
+		return err
+	}
+
+	symlinkErr := snapshotSymlink(target, link)
+	if symlinkErr == nil {
+		return nil
+	}
+	linkErr := snapshotHardlink(blobPath, link)
+	if linkErr == nil {
+		return nil
+	}
+	copyErr := copyFileAtomic(blobPath, link)
+	if copyErr == nil {
+		return nil
+	}
+	return fmt.Errorf("link snapshot %s -> %s: symlink: %v; hardlink: %v; copy: %w", link, blobPath, symlinkErr, linkErr, copyErr)
+}
+
+// linkSnapshot makes snapshots/<commit>/<path> point to ../../blobs/<blob> for
+// every file (relative symlink when supported, falling back to a hard link or
+// atomic copy when symlink creation fails, e.g. Windows without Developer Mode).
+// A new snapshot is built beside its place and renamed in, so it is never half
+// there; one that exists (made by another tool) gets the links it lacks.
 func linkSnapshot(repoDir, commit string, files []remoteFile) error {
 	snaps := filepath.Join(repoDir, "snapshots")
 	final := filepath.Join(snaps, commit)
@@ -109,20 +211,25 @@ func linkSnapshot(repoDir, commit string, files []remoteFile) error {
 	for _, f := range files {
 		link := filepath.Join(dir, filepath.FromSlash(f.Path))
 		if err := os.MkdirAll(filepath.Dir(link), 0o755); err != nil {
+			if !exists {
+				os.RemoveAll(dir)
+			}
 			return err
 		}
 		depth := strings.Count(f.Path, "/") + 2 // up from the file's directory to repoDir
 		target := strings.Repeat("../", depth) + "blobs/" + f.blob
-		if cur, err := os.Readlink(link); err == nil && cur == target {
-			continue
-		}
-		os.Remove(link)
-		if err := os.Symlink(target, link); err != nil {
+		if err := linkSnapshotFile(target, link); err != nil {
+			if !exists {
+				os.RemoveAll(dir)
+			}
 			return err
 		}
 	}
 	if !exists {
-		return os.Rename(dir, final)
+		if err := renameReplace(dir, final); err != nil {
+			os.RemoveAll(dir)
+			return err
+		}
 	}
 	return nil
 }

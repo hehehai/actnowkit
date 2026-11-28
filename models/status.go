@@ -74,6 +74,7 @@ func Check(hub string, c Claim) Status {
 	recorded := ReadBlobSizes(hub, ref.Repo)
 	present := map[string]bool{}
 	seen := map[string]bool{}
+	seenInfo := map[int64][]os.FileInfo{}
 	weights := false
 	files := 0
 	_ = filepath.WalkDir(snap, func(p string, d fs.DirEntry, err error) error {
@@ -100,8 +101,18 @@ func Check(hub string, c Claim) Status {
 		if target, err := filepath.EvalSymlinks(p); err == nil {
 			key = target
 		}
-		if !seen[key] {
+		dup := seen[key]
+		if !dup {
+			for _, prev := range seenInfo[fi.Size()] {
+				if os.SameFile(prev, fi) {
+					dup = true
+					break
+				}
+			}
+		}
+		if !dup {
 			seen[key] = true
+			seenInfo[fi.Size()] = append(seenInfo[fi.Size()], fi)
 			st.Bytes += fi.Size()
 		}
 		if slices.Contains(weightExts, strings.ToLower(filepath.Ext(rel))) {
