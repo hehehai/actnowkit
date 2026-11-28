@@ -107,7 +107,7 @@ func (l *Lock) Convert(ctx context.Context, mode LockMode) error {
 	}
 	delay := 5 * time.Millisecond
 	for {
-		err := flock(l.f, mode, false)
+		err := convertLock(l.f, mode)
 		if err == nil {
 			l.Mode = mode
 			return nil

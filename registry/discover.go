@@ -174,10 +174,19 @@ func BundlePath() string {
 }
 
 func bundleOf(exe string) string {
-	for dir := filepath.Dir(exe); dir != "/" && dir != "." && dir != ""; dir = filepath.Dir(dir) {
+	return bundleOfWith(exe, filepath.Dir)
+}
+
+func bundleOfWith(exe string, dirFn func(string) string) string {
+	for dir := dirFn(exe); dir != "" && dir != "."; {
 		if strings.HasSuffix(dir, ".app") {
 			return dir
 		}
+		parent := dirFn(dir)
+		if parent == dir || parent == "." || parent == "" {
+			return ""
+		}
+		dir = parent
 	}
 	return ""
 }

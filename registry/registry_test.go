@@ -227,6 +227,60 @@ func TestBundleOf(t *testing.T) {
 	if got := bundleOf("/usr/local/bin/tool"); got != "" {
 		t.Error(got)
 	}
+	if got := bundleOf(""); got != "" {
+		t.Error(got)
+	}
+	// Windows drive-root paths: filepath.Dir(`C:\`) returns `C:\` on Windows,
+	// which previously looped forever when checking only != "/".
+	for _, p := range []string{`C:\Program Files\Refto\refto.exe`, `C:\`, `\\server\share\Refto\refto.exe`} {
+		if got := bundleOf(p); got != "" {
+			t.Errorf("bundleOf(%q) = %q, want empty", p, got)
+		}
+	}
+	// Simulate Windows filepath.Dir semantics on all platforms so the
+	// parent == dir termination condition is always exercised.
+	winDir := func(p string) string {
+		if p == "" {
+			return "."
+		}
+		// Drive root: "C:\" or "C:"
+		if len(p) == 3 && p[1] == ':' && p[2] == '\\' {
+			return p
+		}
+		// UNC share root: "\\server\share\" or "\\server\share"
+		if strings.HasPrefix(p, `\\`) {
+			rest := strings.TrimSuffix(p[2:], `\`)
+			if strings.Count(rest, `\`) <= 1 {
+				return p
+			}
+		}
+		i := strings.LastIndexByte(p, '\\')
+		if i < 0 {
+			return "."
+		}
+		if i == 2 && p[1] == ':' {
+			return p[:3]
+		}
+		if strings.HasPrefix(p, `\\`) {
+			rest := p[2:i]
+			if strings.Count(rest, `\`) <= 1 {
+				return p[:i]
+			}
+		}
+		return p[:i]
+	}
+	for _, tc := range []struct{ in, want string }{
+		{`C:\Program Files\Refto\refto.exe`, ""},
+		{`C:\refto.exe`, ""},
+		{`C:\`, ""},
+		{`\\server\share\Refto\refto.exe`, ""},
+		{`\\server\share\`, ""},
+		{`D:\Apps\Dicta.app\Contents\MacOS\Dicta.exe`, `D:\Apps\Dicta.app`},
+	} {
+		if got := bundleOfWith(tc.in, winDir); got != tc.want {
+			t.Errorf("bundleOfWith(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
 }
 
 // bplist writes a binary property list of one dictionary of strings.

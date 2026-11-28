@@ -35,6 +35,10 @@ func funlock(f *os.File) error {
 	return syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
 }
 
+func convertLock(f *os.File, mode LockMode) error {
+	return flock(f, mode, false)
+}
+
 // ProcessAlive reports whether a process with this pid exists (it may be
 // another user's). Pids are reused: use it only to ignore stale hints
 // (lock owners, runtime files), never as proof an app runs.
