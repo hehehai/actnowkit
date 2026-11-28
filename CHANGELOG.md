@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.23.4 — 2026-11-28
+
+Windows free disk space preflight in `hfhub`:
+
+- `hfhub`: implement zero-CGO `freeBytes` on Windows (`disk_windows.go`)
+  via `golang.org/x/sys/windows.GetDiskFreeSpaceEx`, walking up to the
+  nearest existing parent directory when the target path does not yet
+  exist and returning `-1` on error. `Plan`/`Download` now enforce
+  `ReserveBytes` / `ErrDiskSpace` on Windows instead of skipping the
+  check via `disk_other.go`.
+
 ## v0.23.3 — 2026-11-28
 
 Windows concurrent download stability in `hfhub`:
