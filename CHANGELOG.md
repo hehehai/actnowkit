@@ -1,5 +1,25 @@
 # Changelog
 
+## v0.23.2 — 2026-11-28
+
+Windows foundation support (zero CGO, via `golang.org/x/sys/windows`);
+macOS and Linux behaviour is unchanged.
+
+- `registry`: `bundleOf` now stops when `filepath.Dir(dir) == dir`,
+  fixing an infinite loop on Windows drive roots (`C:\`) and UNC share
+  roots.
+- `family`: Windows file locking (`LockFileEx` / `UnlockFileEx`) and
+  `ProcessAlive` (`OpenProcess` / `GetExitCodeProcess`).
+- `licence`: Windows device ID from `HKLM\SOFTWARE\Microsoft\Cryptography`
+  `MachineGuid` (with `KEY_WOW64_64KEY`), plus `ThisDevice` (`Name` via
+  `GetComputerNameExW`, `OS` via `RtlGetVersion`, `Model` from BIOS).
+- `credentials`: Windows Credential Manager backend (`advapi32.dll`
+  `CredReadW` / `CredWriteW` / `CredDeleteW`, `CRED_TYPE_GENERIC` +
+  `CRED_PERSIST_LOCAL_MACHINE`, target `service + "/" + account`), while
+  preserving `Keychain.Run` and `KeychainGuarded()` stand-in hooks.
+- `models`: use cross-platform `os.SameFile` in `TestImport` so
+  `GOOS=windows go vet ./...` passes cleanly on both `amd64` and `arm64`.
+
 ## v0.23.1 — 2026-11-22
 
 - Onda (was Fino; free, not yet released) joins the family table:

@@ -5,17 +5,20 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"testing"
 )
 
-func inode(t *testing.T, p string) uint64 {
+func sameFile(t *testing.T, a, b string) bool {
 	t.Helper()
-	fi, err := os.Stat(p)
+	fa, err := os.Stat(a)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return fi.Sys().(*syscall.Stat_t).Ino
+	fb, err := os.Stat(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return os.SameFile(fa, fb)
 }
 
 // A3: a truncated blob is not "installed".
@@ -148,10 +151,10 @@ func TestImport(t *testing.T) {
 			t.Fatalf("%s %+v", r, st)
 		}
 	}
-	// Hard links: same inode, the source untouched.
+	// Hard links: same underlying file, the source untouched.
 	a := filepath.Join(SnapshotDir(e.hub, Ref{repoA, revA}), "model.safetensors")
 	b := filepath.Join(SnapshotDir(old, Ref{repoA, revA}), "model.safetensors")
-	if inode(t, a) != inode(t, b) {
+	if !sameFile(t, a, b) {
 		t.Fatal("not hard-linked")
 	}
 	if l, _ := os.Readlink(a); !strings.HasPrefix(l, "../../blobs/") {
