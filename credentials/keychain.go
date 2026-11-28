@@ -106,6 +106,10 @@ func safeWord(s string) bool { return s != "" && !strings.ContainsAny(s, "\"\\\n
 // quotes, backslashes, non-ASCII) as bare hex, which cannot be told apart
 // from a secret made of hex digits; -g marks hex with "0x".
 func (k Keychain) Get(account string) (string, error) {
+	return k.get(account)
+}
+
+func (k Keychain) getViaSecurity(account string) (string, error) {
 	_, stderr, err := k.run("", k.with("find-generic-password", "-s", k.service(), "-a", account, "-g")...)
 	if err != nil {
 		return "", err
@@ -148,6 +152,10 @@ func parsePassword(out string) (string, error) {
 // mode), hex-encoded (-X), never on a command line other processes can
 // list, and needs no escaping.
 func (k Keychain) Set(account, label, secret string) error {
+	return k.set(account, label, secret)
+}
+
+func (k Keychain) setViaSecurity(account, label, secret string) error {
 	if !safeWord(k.service()) || !safeWord(account) || !safeWord(label) || (k.File != "" && !safeWord(k.File)) {
 		return errors.New("credentials: service, account, label or keychain name has quotes, backslashes or line breaks")
 	}
@@ -164,6 +172,10 @@ func (k Keychain) Set(account, label, secret string) error {
 
 // Delete removes an item; none is not an error.
 func (k Keychain) Delete(account string) error {
+	return k.delete(account)
+}
+
+func (k Keychain) deleteViaSecurity(account string) error {
 	_, _, err := k.run("", k.with("delete-generic-password", "-s", k.service(), "-a", account)...)
 	if errors.Is(err, ErrNotFound) {
 		return nil
