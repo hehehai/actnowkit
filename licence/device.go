@@ -25,13 +25,27 @@ func DeviceIDFromUUID(platformUUID, salt string) string {
 	return hex.EncodeToString(h.Sum(nil))
 }
 
-// DeviceID is this Mac's device ID for an app's salt.
+// DeviceID is this device's ID for an app's salt.
 func DeviceID(salt string) (string, error) {
 	uuid, err := platformUUID()
 	if err != nil || uuid == "" {
 		return "", errors.Join(ErrNoDeviceID, err)
 	}
 	return DeviceIDFromUUID(uuid, salt), nil
+}
+
+// normalizeMachineGUID canonicalises a Windows MachineGuid registry value
+// (trimming whitespace and optional surrounding braces, upper-casing) so it
+// produces a stable hardware identifier.
+func normalizeMachineGUID(raw string) (string, error) {
+	s := strings.TrimSpace(raw)
+	if strings.HasPrefix(s, "{") && strings.HasSuffix(s, "}") {
+		s = strings.TrimSpace(s[1 : len(s)-1])
+	}
+	if s == "" {
+		return "", errors.New("empty MachineGuid")
+	}
+	return strings.ToUpper(s), nil
 }
 
 // DeviceInfo describes this Mac for the site's device list: its name as in
