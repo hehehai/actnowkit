@@ -40,6 +40,20 @@ type fileState struct {
 	closed bool
 }
 
+// closeFile closes the .incomplete file handle while keeping the blob lock
+// held (Windows refuses to rename or remove a file while any handle to it
+// is still open). Safe to call twice.
+func (fs *fileState) closeFile() error {
+	fs.mu.Lock()
+	defer fs.mu.Unlock()
+	if fs.f == nil {
+		return nil
+	}
+	err := fs.f.Close()
+	fs.f = nil
+	return err
+}
+
 // close closes the file and releases the blob lock. Safe twice.
 func (fs *fileState) close() {
 	fs.mu.Lock()
@@ -48,7 +62,10 @@ func (fs *fileState) close() {
 		return
 	}
 	fs.closed = true
-	fs.f.Close()
+	if fs.f != nil {
+		fs.f.Close()
+		fs.f = nil
+	}
 	fs.lock.Release()
 }
 
@@ -441,8 +458,8 @@ func (c *Client) prepare(f remoteFile, final string, lock *models.HeldLock) (fs 
 	inc := final + ".incomplete"
 	pt := readPartial(final, f.Size)
 	if pt.stale {
-		os.Remove(inc)
-		os.Remove(inc + ".parts")
+		_ = removeFile(inc)
+		_ = removeFile(inc + ".parts")
 		pt = partial{}
 	}
 	fs = &fileState{remoteFile: f, path: inc, lock: lock}
@@ -623,18 +640,29 @@ func (c *Client) finishFile(ctx context.Context, fs *fileState) error {
 	if err := fs.f.Sync(); err != nil {
 		return err
 	}
+	if err := fs.closeFile(); err != nil {
+		return err
+	}
 	ok, err := checkBlob(ctx, fs.path, fs.remoteFile)
 	if err != nil {
 		return err
 	}
 	if !ok {
-		os.Remove(fs.path)
-		os.Remove(fs.path + ".parts")
+		_ = removeFile(fs.path)
+		_ = removeFile(fs.path + ".parts")
 		return fmt.Errorf("%s: %w", fs.Path, ErrChecksum)
 	}
-	if err := os.Rename(fs.path, strings.TrimSuffix(fs.path, ".incomplete")); err != nil {
+	final := strings.TrimSuffix(fs.path, ".incomplete")
+	if err := renameReplace(fs.path, final); err != nil {
+		if complete(final, fs.Size) {
+			if ok, cerr := checkBlob(ctx, final, fs.remoteFile); cerr == nil && ok {
+				_ = removeFile(fs.path)
+				_ = removeFile(fs.path + ".parts")
+				return nil
+			}
+		}
 		return err
 	}
-	os.Remove(fs.path + ".parts")
+	_ = removeFile(fs.path + ".parts")
 	return nil
 }

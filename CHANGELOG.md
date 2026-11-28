@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.23.3 — 2026-11-28
+
+Windows concurrent download stability in `hfhub`:
+
+- `hfhub`: `finishFile` now closes the `.incomplete` file handle (while
+  still holding the blob lock) before `checkBlob`, `os.Remove`, and
+  `os.Rename`, fixing Windows `ERROR_SHARING_VIOLATION` when finalizing
+  or cleaning up blobs; adds bounded Windows retry on transient sharing
+  violations during atomic rename/remove (`renameReplace`/`removeFile`)
+  and safe reuse if the final blob is already in place with a valid
+  checksum.
+- `conformance`: `ResumeOtherAppsDownload` now fails fast if the peer
+  returns an error before reaching the pause point.
+
 ## v0.23.2 — 2026-11-28
 
 Windows foundation support (zero CGO, via `golang.org/x/sys/windows`);

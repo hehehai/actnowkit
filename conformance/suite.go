@@ -420,6 +420,8 @@ func resumeDownload(t testing.TB, fx *Fixture, newApp Factory) {
 	}()
 	select {
 	case <-reached:
+	case err := <-peerErr:
+		t.Fatalf("the peer finished early: %v", err)
 	case <-ctx.Done():
 		t.Fatal("the peer never reached the pause")
 	}
