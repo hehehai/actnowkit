@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/hehehai/actnowkit/feedback"
 )
@@ -59,7 +60,7 @@ func shot(t *testing.T, scene, lang string, dark bool) image.Image {
 	}[lang]
 	tt := e.tt
 	if scene == "entry" {
-		tt = ui.NewTester(func(c *ui.Context) { entryView(c, e.w, capture(t, e.m), lang) }, 1000, 300)
+		tt = ui.NewTester(func() { entryView(e.w, capture(t, e.m), lang) }, 1000, 300)
 	}
 	tt.SetScale(2)
 	tt.SetDark(dark)
@@ -129,31 +130,34 @@ func artFiles(t *testing.T, e *env) []string {
 }
 
 // entryView is an app showing an error with "Report this problem…".
-func entryView(c *ui.Context, w *Window, rep *feedback.Report, lang string) {
-	p := w.opt.Theme.palette(c.Theme())
+func entryView(w *Window, rep *feedback.Report, lang string) {
+	f := w.frame()
 	msg, retry := "Transcription failed: the engine ran out of memory.", "Try again"
 	if lang == "zh" {
 		msg, retry = "转写失败：引擎内存不足。", "重试"
 	}
-	ui.Row(c).Fill().Background(p.Track).Children(func() {
-		ui.Column(c).Width(200).FillHeight().Background(p.Raised).Padding(46, 12).Gap(4).Children(func() {
+	ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(func() s.Color { return f.pal().Track })).Children(func() {
+		ui.Column().Style(s.Width(200), s.Height(s.Fill), s.Background(func() s.Color { return f.pal().Raised }), s.Padding(46, 12), s.Gap(4)).Children(func() {
 			for range 6 {
-				ui.Box(c).Height(26).Radius(6).Background(p.Separator).Opacity(0.6)
+				ui.Box().Style(s.Height(26), s.Radius(6), s.Background(func() s.Color { return f.pal().Separator }), s.Opacity(0.6))
 			}
 		})
-		ui.Column(c).Grow(1).Padding(60, 30).Children(func() {
-			ui.Row(c).AlignItems(ui.Start).Gap(10).Padding(12, 14).Radius(12).Background(p.Background).Border(1, p.Border).
-				Shadow(0, 8, 24, 0, ui.RGBA(0, 0, 0, 0.12)).Children(func() {
-				ui.Box(c).Size(18, 18).Radius(9).Background(p.Danger).AlignItems(ui.Center).Justify(ui.Center).Shrink(0).Children(func() {
-					ui.Text(c, "!").FontSize(12).FontWeight(700).TextColor(ui.Hex("#ffffff"))
+		ui.Column().Style(s.Grow(1), s.Padding(60, 30)).Children(func() {
+			ui.Row().Style(
+				s.Align(s.Start), s.Gap(10), s.Padding(12, 14), s.Radius(12),
+				s.Background(func() s.Color { return f.pal().Background }),
+				s.BorderWidth(1), s.BorderColor(func() s.Color { return f.pal().Border }),
+				s.Shadow(s.BoxShadow{X: 0, Y: 8, Blur: 24, Spread: 0, Color: s.RGBA(0, 0, 0, 0.12)}),
+			).Children(func() {
+				ui.Box().Style(s.Width(18), s.Height(18), s.Radius(9), s.Background(func() s.Color { return f.pal().Danger }), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true)).Children(func() {
+					ui.Text("!").Style(s.FontSize(12), s.FontWeight(700), s.TextColor(s.Hex("#ffffff")))
 				})
-				ui.Column(c).Grow(1).Gap(2).Children(func() {
-					ui.Text(c, msg).FontSize(13).FontWeight(600).TextColor(p.Text)
-					ui.Text(c, rep.Code+" · "+rep.At.Local().Format("15:04:05")).FontSize(11.5).TextColor(p.TextMuted)
+				ui.Column().Style(s.Grow(1), s.Gap(2)).Children(func() {
+					ui.Text(msg).Style(s.FontSize(13), s.FontWeight(600), s.TextColor(func() s.Color { return f.pal().Text }))
+					ui.Text(rep.Code+" · "+rep.At.Local().Format("15:04:05")).Style(s.FontSize(11.5), s.TextColor(func() s.Color { return f.pal().TextMuted }))
 				})
-				f := w.frame(c)
 				f.button("retry", retry)
-				ReportLink(c, w, rep).AlignSelf(ui.Center)
+				ReportLink(w, rep).Style(s.AlignSelf(s.Center))
 			})
 		})
 	})

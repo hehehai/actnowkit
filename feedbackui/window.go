@@ -118,6 +118,20 @@ type Window struct {
 	video  videoView
 
 	unsub func()
+
+	// Reactive signals driving the MyGo 1.0 retained-mode UI.
+	kindSig          *ui.Signal[int]
+	bodySig          *ui.Signal[string]
+	emailSig         *ui.Signal[string]
+	diagSig          *ui.Signal[bool]
+	includeReportSig *ui.Signal[bool]
+	replySig         *ui.Signal[string]
+	pageSig          *ui.Signal[page]
+	sheetOpenSig     *ui.Signal[bool]
+	viewerOpenSig    *ui.Signal[bool]
+	viewerSig        *ui.Signal[int]
+	langSig          *ui.Signal[string]
+	rev              *ui.Signal[int]
 }
 
 type page int
@@ -169,7 +183,13 @@ func kindIndex(k feedback.Kind) int {
 // the Manager's state from now on; Stop ends that.
 func New(o Options) *Window {
 	w := &Window{opt: o, m: o.Manager, texts: o.Texts, f: newForm(), viewer: -1,
-		thumbs: map[string]*thumb{}, full: map[string]*thumb{}, newHost: newMyGoHost}
+		thumbs: map[string]*thumb{}, full: map[string]*thumb{}, newHost: newMyGoHost,
+		kindSig: ui.NewSignal(0), bodySig: ui.NewSignal(""), emailSig: ui.NewSignal(""),
+		diagSig: ui.NewSignal(true), includeReportSig: ui.NewSignal(false), replySig: ui.NewSignal(""),
+		pageSig: ui.NewSignal(pageForm), sheetOpenSig: ui.NewSignal(false),
+		viewerOpenSig: ui.NewSignal(false), viewerSig: ui.NewSignal(-1),
+		langSig: ui.NewSignal(""), rev: ui.NewSignal(0)}
+	w.langSig.Set(w.langCode())
 	if w.texts == nil {
 		w.texts = DefaultTexts()
 	}
@@ -350,7 +370,35 @@ func (w *Window) async(fn func()) {
 	go fn()
 }
 
+func (w *Window) langCode() string {
+	if w.opt.Lang != nil {
+		return w.opt.Lang()
+	}
+	return ""
+}
+
+// syncToSignals pushes the struct fields into their signals and bumps rev
+// so reactive bindings update without rebuilding focused input controls.
+func (w *Window) syncToSignals() {
+	if w.kindSig == nil {
+		return
+	}
+	w.kindSig.Set(w.f.Kind)
+	w.bodySig.Set(w.f.Body)
+	w.emailSig.Set(w.f.Email)
+	w.diagSig.Set(w.f.Diagnostics)
+	w.includeReportSig.Set(w.f.IncludeReport)
+	w.replySig.Set(w.replyText)
+	w.pageSig.Set(w.page)
+	w.sheetOpenSig.Set(w.sheet.open)
+	w.viewerSig.Set(w.viewer)
+	w.viewerOpenSig.Set(w.viewer >= 0)
+	w.langSig.Set(w.langCode())
+	w.rev.Set(w.rev.Peek() + 1)
+}
+
 func (w *Window) invalidate() {
+	w.syncToSignals()
 	if w.h != nil {
 		w.h.invalidate()
 	}
@@ -494,6 +542,7 @@ func (w *Window) send() {
 	d := w.f.draft()
 	w.problems = feedback.Validate(d, w.who)
 	if len(w.problems) > 0 {
+		w.invalidate()
 		return
 	}
 	if w.opt.BeforeCollect != nil {
@@ -501,6 +550,7 @@ func (w *Window) send() {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	w.cancel, w.cancelled, w.awaiting = cancel, false, true
+	w.invalidate()
 	m := w.m
 	w.async(func() {
 		_, err := m.Submit(ctx, d)
@@ -522,6 +572,7 @@ func (w *Window) cancelSend() {
 	}
 	w.cancelled = true
 	w.cancel()
+	w.invalidate()
 }
 
 func (w *Window) retry() {
@@ -543,6 +594,7 @@ func (w *Window) discard() {
 	}
 	w.mine = ""
 	w.m.Reset()
+	w.invalidate()
 }
 
 // retryPending sends a submission of the outbox again (Your feedback).
@@ -562,6 +614,7 @@ func (w *Window) discardPending(id string) {
 		w.logf("discard: " + err.Error())
 	}
 	w.st.Pending = w.m.Pending()
+	w.invalidate()
 }
 
 // Refresh asks the site for the statuses and replies of the history.
@@ -570,6 +623,7 @@ func (w *Window) Refresh() {
 		return
 	}
 	w.refreshing, w.refreshed = true, true
+	w.invalidate()
 	m := w.m
 	w.async(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -600,6 +654,7 @@ func (w *Window) openThread(id string) {
 		return
 	}
 	w.page, w.threadID, w.thread, w.threadErr, w.loading, w.replyText = pageThread, id, nil, "", true, ""
+	w.invalidate()
 	m := w.m
 	w.async(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -626,6 +681,7 @@ func (w *Window) sendReply() {
 		return
 	}
 	w.replying = true
+	w.invalidate()
 	id, m := w.threadID, w.m
 	w.async(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -697,6 +753,7 @@ func (w *Window) addFiles(paths []string) {
 		}
 		w.f.Images = append(w.f.Images, p)
 	}
+	w.invalidate()
 }
 
 func isVideo(p string) bool {
@@ -734,6 +791,7 @@ func (w *Window) removeFile(i int) {
 	if w.viewer >= len(w.files()) {
 		w.viewer = len(w.files()) - 1
 	}
+	w.invalidate()
 }
 
 // dropMedia forgets the thumbnails of files no longer in the form.

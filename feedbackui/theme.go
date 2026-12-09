@@ -1,49 +1,52 @@
 package feedbackui
 
-import "github.com/egoist/mygo/ui"
+import (
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
 
 // Palette is the colors of the window, light or dark. The names follow
 // the grey scale of the design (g0 the window, g9 the text).
 type Palette struct {
-	Background    ui.Color // g0: the window, cards, the chosen segment's face (light)
-	Raised        ui.Color // g1: text fields, the footer
-	Track         ui.Color // g2: the segmented control's track, tiles loading, the number's chip
-	Separator     ui.Color // g3: lines between the rows
-	Border        ui.Color // g4: fields, tiles, buttons
-	BorderStrong  ui.Color // g5: the dashed "Add" tile
-	Placeholder   ui.Color // g6
-	TextMuted     ui.Color // g7: hints, captions
-	TextSecondary ui.Color // g8: labels
-	Text          ui.Color // g9
-	SegmentOn     ui.Color // the chosen segment's face
-	Accent        ui.Color // links, switches, check boxes, the progress
-	AccentText    ui.Color // text on Accent
-	Danger        ui.Color
-	DangerBG      ui.Color // the error report's card
-	PrimaryFill   ui.Color // the primary button (g9)
-	PrimaryText   ui.Color // its text (g0)
-	Shadow        ui.Color
+	Background    style.Color // g0: the window, cards, the chosen segment's face (light)
+	Raised        style.Color // g1: text fields, the footer
+	Track         style.Color // g2: the segmented control's track, tiles loading, the number's chip
+	Separator     style.Color // g3: lines between the rows
+	Border        style.Color // g4: fields, tiles, buttons
+	BorderStrong  style.Color // g5: the dashed "Add" tile
+	Placeholder   style.Color // g6
+	TextMuted     style.Color // g7: hints, captions
+	TextSecondary style.Color // g8: labels
+	Text          style.Color // g9
+	SegmentOn     style.Color // the chosen segment's face
+	Accent        style.Color // links, switches, check boxes, the progress
+	AccentText    style.Color // text on Accent
+	Danger        style.Color
+	DangerBG      style.Color // the error report's card
+	PrimaryFill   style.Color // the primary button (g9)
+	PrimaryText   style.Color // its text (g0)
+	Shadow        style.Color
 }
 
 // LightPalette is Dicta's light colors, the default.
 func LightPalette() *Palette {
 	return &Palette{
-		Background: ui.Hex("#ffffff"), Raised: ui.Hex("#f7f7f7"), Track: ui.Hex("#f2f2f2"), Separator: ui.Hex("#ebebeb"),
-		Border: ui.Hex("#e0e0e0"), BorderStrong: ui.Hex("#c7c7c7"), Placeholder: ui.Hex("#a3a3a3"), TextMuted: ui.Hex("#6e6e6e"),
-		TextSecondary: ui.Hex("#454545"), Text: ui.Hex("#111111"), SegmentOn: ui.Hex("#ffffff"),
-		Accent: ui.Hex("#0d9384"), AccentText: ui.Hex("#ffffff"), Danger: ui.Hex("#d93a33"), DangerBG: ui.Hex("#fdf0ef"),
-		PrimaryFill: ui.Hex("#111111"), PrimaryText: ui.Hex("#ffffff"), Shadow: ui.RGBA(0, 0, 0, 0.12),
+		Background: style.Hex("#ffffff"), Raised: style.Hex("#f7f7f7"), Track: style.Hex("#f2f2f2"), Separator: style.Hex("#ebebeb"),
+		Border: style.Hex("#e0e0e0"), BorderStrong: style.Hex("#c7c7c7"), Placeholder: style.Hex("#a3a3a3"), TextMuted: style.Hex("#6e6e6e"),
+		TextSecondary: style.Hex("#454545"), Text: style.Hex("#111111"), SegmentOn: style.Hex("#ffffff"),
+		Accent: style.Hex("#0d9384"), AccentText: style.Hex("#ffffff"), Danger: style.Hex("#d93a33"), DangerBG: style.Hex("#fdf0ef"),
+		PrimaryFill: style.Hex("#111111"), PrimaryText: style.Hex("#ffffff"), Shadow: style.RGBA(0, 0, 0, 0.12),
 	}
 }
 
 // DarkPalette is Dicta's dark colors, the default.
 func DarkPalette() *Palette {
 	return &Palette{
-		Background: ui.Hex("#151515"), Raised: ui.Hex("#1c1c1c"), Track: ui.Hex("#232323"), Separator: ui.Hex("#2b2b2b"),
-		Border: ui.Hex("#353535"), BorderStrong: ui.Hex("#4a4a4a"), Placeholder: ui.Hex("#6b6b6b"), TextMuted: ui.Hex("#a3a3a3"),
-		TextSecondary: ui.Hex("#d0d0d0"), Text: ui.Hex("#f2f2f2"), SegmentOn: ui.Hex("#353535"),
-		Accent: ui.Hex("#2bb3a3"), AccentText: ui.Hex("#06201c"), Danger: ui.Hex("#ff6b61"), DangerBG: ui.Hex("#33201f"),
-		PrimaryFill: ui.Hex("#f2f2f2"), PrimaryText: ui.Hex("#151515"), Shadow: ui.RGBA(0, 0, 0, 0.4),
+		Background: style.Hex("#151515"), Raised: style.Hex("#1c1c1c"), Track: style.Hex("#232323"), Separator: style.Hex("#2b2b2b"),
+		Border: style.Hex("#353535"), BorderStrong: style.Hex("#4a4a4a"), Placeholder: style.Hex("#6b6b6b"), TextMuted: style.Hex("#a3a3a3"),
+		TextSecondary: style.Hex("#d0d0d0"), Text: style.Hex("#f2f2f2"), SegmentOn: style.Hex("#353535"),
+		Accent: style.Hex("#2bb3a3"), AccentText: style.Hex("#06201c"), Danger: style.Hex("#ff6b61"), DangerBG: style.Hex("#33201f"),
+		PrimaryFill: style.Hex("#f2f2f2"), PrimaryText: style.Hex("#151515"), Shadow: style.RGBA(0, 0, 0, 0.4),
 	}
 }
 
@@ -72,8 +75,8 @@ type Theme struct {
 	// Light and Dark replace the default palettes (nil: LightPalette,
 	// DarkPalette).
 	Light, Dark *Palette
-	// FromMyGo takes the colors from the MyGo theme of the frame
-	// (c.Theme(): the system's, or the one the app sets) instead.
+	// FromMyGo takes the colors from the MyGo theme of the window
+	// (ui.Current().Theme(): the system's, or the one the app sets) instead.
 	FromMyGo bool
 	// DarkMode overrides the system's appearance: the app's own setting
 	// (nil, or a func answering nil: the system's).
@@ -87,15 +90,15 @@ type Theme struct {
 	FontSize       float32
 
 	// Optional drawing of the controls, for an app whose own differ (nil:
-	// the window's). They return the element; the window asks Clicked,
-	// sets Disabled and reads the value.
-	PrimaryButton func(c *ui.Context, label string) ui.Element
-	Button        func(c *ui.Context, label string) ui.Element
-	Segmented     func(c *ui.Context, selected *int, labels ...string) ui.Element
-	Switch        func(c *ui.Context, on *bool) ui.Element
+	// the window's). They return the element; the window attaches OnClick,
+	// Disabled and Label.
+	PrimaryButton func(label string) ui.Element
+	Button        func(label string) ui.Element
+	Segmented     func(selected *ui.Signal[int], labels ...string) ui.Element
+	Switch        func(on *ui.Signal[bool]) ui.Element
 }
 
-// dark: the app's appearance, else the frame's (the system's).
+// dark: the app's appearance, else the theme's (the system's).
 func (th *Theme) dark(t *ui.Theme) bool {
 	if th.DarkMode != nil {
 		if d := th.DarkMode(); d != nil {
@@ -105,7 +108,7 @@ func (th *Theme) dark(t *ui.Theme) bool {
 	return t.Dark
 }
 
-// palette for a frame whose MyGo theme is t.
+// palette for a MyGo theme t.
 func (th *Theme) palette(t *ui.Theme) *Palette {
 	if d := th.dark(t); d != t.Dark {
 		base := ui.LightTheme()
@@ -151,29 +154,50 @@ func (th *Theme) mono() string {
 	return "monospace"
 }
 
-// mygoTheme is the frame's MyGo theme in the palette's colors, for the
-// widgets the window takes from MyGo (text fields, switches, check boxes).
+// mygoTheme is base in the palette's colors, for the widgets the window
+// takes from MyGo (text fields, switches, check boxes).
 func (th *Theme) mygoTheme(base *ui.Theme, p *Palette) *ui.Theme {
 	t := *base
-	if d := th.dark(base); d != base.Dark {
-		b := ui.LightTheme()
-		if d {
-			b = ui.DarkTheme()
-		}
-		b.FontSize, b.Font = base.FontSize, base.Font
-		t = *b
-	}
 	t.Background, t.Surface, t.Border = p.Background, p.Raised, p.Border
 	t.SurfaceHover, t.SurfacePressed = p.Track, p.Separator
 	t.Text, t.TextMuted = p.Text, p.TextMuted
 	t.Accent, t.AccentHover, t.AccentPressed, t.AccentText = p.Accent, p.Accent, p.Accent, p.AccentText
 	t.Danger = p.Danger
-	t.Focus = ui.RGBA(p.Accent.R, p.Accent.G, p.Accent.B, 0.5)
-	t.Selection = ui.RGBA(p.Accent.R, p.Accent.G, p.Accent.B, 0.3)
+	t.Focus = style.RGBA(p.Accent.R, p.Accent.G, p.Accent.B, 0.5)
+	t.Selection = style.RGBA(p.Accent.R, p.Accent.G, p.Accent.B, 0.3)
 	t.Radius = th.radius()
 	t.FontSize = th.fontSize()
 	if th.Font != "" {
 		t.Font = th.Font
 	}
 	return &t
+}
+
+// applyWindowThemes configures the window's MyGo theme(s) so native widgets
+// follow the palette and, unless DarkMode fixes it, the system appearance.
+func (th *Theme) applyWindowThemes(c *ui.Context) {
+	if th.FromMyGo {
+		return
+	}
+	if th.DarkMode != nil {
+		if d := th.DarkMode(); d != nil {
+			base := ui.LightTheme()
+			if *d {
+				base = ui.DarkTheme()
+			}
+			c.SetTheme(th.mygoTheme(base, th.palette(base)))
+			return
+		}
+	}
+	lightBase := ui.LightTheme()
+	darkBase := ui.DarkTheme()
+	lightP := lightDefault
+	if th.Light != nil {
+		lightP = th.Light
+	}
+	darkP := darkDefault
+	if th.Dark != nil {
+		darkP = th.Dark
+	}
+	c.SetThemes(th.mygoTheme(lightBase, lightP), th.mygoTheme(darkBase, darkP))
 }

@@ -10,6 +10,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/hehehai/actnowkit/feedback"
 )
@@ -20,35 +21,57 @@ const (
 	tileSide = 80
 )
 
-func (w *Window) frame(c *ui.Context) *frame {
+func (w *Window) frame() *frame {
 	th := &w.opt.Theme
-	return &frame{c: c, w: w, p: th.palette(c.Theme()), th: th, fs: th.fontSize(), r: th.radius()}
+	return &frame{c: ui.Current(), w: w, th: th, fs: th.fontSize(), r: th.radius()}
 }
 
 // View draws the window; the window's Content calls it (an app may show
 // it elsewhere, e.g. in a test or a sheet of its own).
-func (w *Window) View(c *ui.Context) {
-	f := w.frame(c)
-	c.SetTheme(f.th.mygoTheme(c.Theme(), f.p))
-	if nw := w.NativeWindow(); nw != nil {
-		if t := w.title(); nw.Title() != t {
-			nw.SetTitle(t) // the app's language changed
+func (w *Window) View() {
+	c := ui.Current()
+	f := w.frame()
+	f.th.applyWindowThemes(c)
+	ui.Effect(func() { w.f.Kind = w.kindSig.Get() })
+	ui.Effect(func() { w.f.Body = w.bodySig.Get() })
+	ui.Effect(func() { w.f.Email = w.emailSig.Get() })
+	ui.Effect(func() { w.f.Diagnostics = w.diagSig.Get() })
+	ui.Effect(func() { w.f.IncludeReport = w.includeReportSig.Get() })
+	ui.Effect(func() { w.replyText = w.replySig.Get() })
+	ui.Effect(func() {
+		w.rev.Get()
+		f.th.applyWindowThemes(c)
+		if nw := w.NativeWindow(); nw != nil {
+			if t := w.title(); nw.Title() != t {
+				nw.SetTitle(t) // the app's language changed
+			}
 		}
-	}
-	ui.Column(c.Key("fb-root")).Fill().Background(f.p.Background).Children(func() {
-		if bar := c.TitleBar(); bar.Height > 0 {
-			ui.Box(c.Key("fb-titlebar")).Height(bar.Height).Shrink(0).DragWindow()
-		}
-		switch w.page {
-		case pageDone:
-			w.donePage(f)
-		case pageHistory:
-			w.historyPage(f)
-		case pageThread:
-			w.threadPage(f)
-		default:
-			w.formPage(f)
-		}
+	})
+	titleBar := c.TitleBar()
+	ui.Column().Key("fb-root").Style(
+		style.Width(style.Fill),
+		style.Height(style.Fill),
+		style.Background(func() style.Color { return f.pal().Background }),
+	).Children(func() {
+		ui.Show(func() bool { return titleBar.Get().Height > 0 }, func() {
+			ui.Box().Key("fb-titlebar").Style(
+				style.Height(func() style.Length { return style.Px(titleBar.Get().Height) }),
+				style.NoShrink(true),
+			).DragWindow()
+		})
+		ui.Dynamic(func() {
+			_ = w.langSig.Get()
+			switch w.pageSig.Get() {
+			case pageDone:
+				w.donePage(f)
+			case pageHistory:
+				w.historyPage(f)
+			case pageThread:
+				w.threadPage(f)
+			default:
+				w.formPage(f)
+			}
+		})
 	})
 	w.viewerLayer(f)
 	w.sheetLayer(f)
@@ -56,26 +79,46 @@ func (w *Window) View(c *ui.Context) {
 
 // header is the window's head: the app's icon, the title and to whom it
 // goes. The native window provides its own close traffic light.
-func (w *Window) header(f *frame, title string) {
-	c, p := f.c, f.p
-	topPad := float32(14)
-	if c.TitleBar().Height > 0 {
-		topPad = 4
-	}
-	ui.Row(c.Key("fb-head")).AlignItems(ui.Center).Gap(10).Padding(topPad, padX, 12, padX).Shrink(0).DragWindow().Children(func() {
+func (w *Window) header(f *frame, title func() string) {
+	titleBar := ui.Current().TitleBar()
+	ui.Row().Key("fb-head").Style(
+		style.Align(style.Center),
+		style.Gap(10),
+		style.Dynamic(func() style.Attr {
+			topPad := float32(14)
+			if titleBar.Get().Height > 0 {
+				topPad = 4
+			}
+			return style.Padding(topPad, padX, 12, padX)
+		}),
+		style.NoShrink(true),
+	).DragWindow().Children(func() {
 		w.icon(f)
-		ui.Column(c).Grow(1).MinWidth(0).Gap(1).Children(func() {
-			ui.Text(c, title).FontSize(15).FontWeight(600).TextColor(p.Text).Role(ui.RoleHeading)
-			ui.Text(c, w.tx(w.texts.WindowSub)).FontSize(12).TextColor(p.TextMuted)
+		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(1)).Children(func() {
+			ui.Text(title).Style(
+				style.FontSize(15),
+				style.FontWeight(600),
+				style.TextColor(func() style.Color { return f.pal().Text }),
+			).Role(ui.RoleHeading)
+			ui.Text(func() string {
+				w.rev.Get()
+				return w.tx(w.texts.WindowSub)
+			}).Style(
+				style.FontSize(12),
+				style.TextColor(func() style.Color { return f.pal().TextMuted }),
+			)
 		})
 	})
-	ui.Box(c).Height(1).Background(p.Separator).Shrink(0)
+	ui.Box().Style(
+		style.Height(1),
+		style.Background(func() style.Color { return f.pal().Separator }),
+		style.NoShrink(true),
+	)
 }
 
-func (w *Window) icon(f *frame) {
-	c := f.c
+func (w *Window) icon(_ *frame) {
 	if w.opt.Icon != nil {
-		ui.Image(c, w.opt.Icon).Size(28, 28).Radius(7).Fit(ui.Cover).Shrink(0)
+		ui.Image(w.opt.Icon).Fit(ui.Cover).Style(style.Width(28), style.Height(28), style.Radius(7), style.NoShrink(true))
 		return
 	}
 	initial := "?"
@@ -83,48 +126,67 @@ func (w *Window) icon(f *frame) {
 		initial = string(unicode.ToUpper(r))
 		break
 	}
-	ui.Box(c).Size(28, 28).Radius(7).Shrink(0).Gradient(ui.Hex("#0d9384"), ui.Hex("#2bb3a3"), 135).
-		AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-		ui.Text(c, initial).FontSize(14).FontWeight(700).TextColor(ui.Hex("#ffffff"))
+	ui.Box().Style(
+		style.Width(28), style.Height(28), style.Radius(7), style.NoShrink(true),
+		ui.GradientFill(ui.LinearGradient{From: style.Hex("#0d9384"), To: style.Hex("#2bb3a3"), Angle: 135}),
+		style.Align(style.Center), style.Justify(style.Center),
+	).Children(func() {
+		ui.Text(initial).Style(style.FontSize(14), style.FontWeight(700), style.TextColor(style.Hex("#ffffff")))
 	})
 }
 
 // ---- the form ----
 
 func (w *Window) formPage(f *frame) {
-	c, p := f.c, f.p
-	title := w.tx(w.texts.WindowTitle)
-	if w.f.Report != nil {
-		title = w.tx(w.texts.ReportTitle)
+	w.header(f, func() string {
+		w.rev.Get()
+		if w.f.Report != nil {
+			return w.tx(w.texts.ReportTitle)
+		}
+		return w.tx(w.texts.WindowTitle)
+	})
+	isBusy := func() bool {
+		w.rev.Get()
+		return w.busy() || w.failed()
 	}
-	w.header(f, title)
-	busy := w.busy() || w.failed()
-	ui.Scroll(c.Key("fb-body")).Grow(1).MinHeight(0).Children(func() {
-		ui.Column(c).Padding(14, padX, 14, padX).Gap(14).Children(func() {
-			if w.f.Report != nil {
-				w.contextCard(f)
-			}
-			ui.Row(c.Key("fb-kind")).AlignItems(ui.Center).Gap(12).Children(func() {
-				f.label(w.tx(w.texts.Kind)).Grow(1).MinWidth(0)
+	ui.ScrollView().Key("fb-body").Style(style.Grow(1), style.MinHeight(0)).Children(func() {
+		ui.Column().Style(style.Padding(14, padX, 14, padX), style.Gap(14)).Children(func() {
+			ui.Dynamic(func() {
+				w.rev.Get()
+				if w.f.Report != nil {
+					w.contextCard(f)
+				}
+			})
+			ui.Row().Key("fb-kind").Style(style.Align(style.Center), style.Gap(12)).Children(func() {
+				f.label(w.tx(w.texts.Kind)).Style(style.Grow(1), style.MinWidth(0))
 				labels := make([]string, len(feedback.Kinds))
 				for i, k := range feedback.Kinds {
 					labels[i] = w.tx(w.kindText(k))
 				}
-				f.segmented("fb-kind-seg", &w.f.Kind, labels...).Label(w.tx(w.texts.Kind)).Disabled(busy)
+				f.segmented("fb-kind-seg", w.kindSig, labels...).Label(w.tx(w.texts.Kind)).Disabled(isBusy)
 			})
-			ui.Column(c).Gap(6).Children(func() {
+			ui.Column().Style(style.Gap(6)).Children(func() {
 				f.label(w.tx(w.texts.Body))
-				h := float32(104)
-				if w.f.Report != nil {
-					h = 76
-				}
-				ui.TextArea(c.Key("fb-body-in"), &w.f.Body).Height(h).Placeholder(w.tx(w.texts.BodyPlaceholder)).
-					Label(w.tx(w.texts.Body)).Background(p.Raised).Border(1, p.Border).Radius(f.r+1).Padding(8, 10).
-					FontSize(f.fs).TextColor(p.Text).Disabled(busy)
+				ui.TextArea(w.bodySig).Placeholder(w.tx(w.texts.BodyPlaceholder)).Key("fb-body-in").Style(
+					style.Height(func() style.Length {
+						w.rev.Get()
+						if w.f.Report != nil {
+							return style.Px(76)
+						}
+						return style.Px(104)
+					}),
+					style.Background(func() style.Color { return f.pal().Raised }),
+					style.BorderWidth(1),
+					style.BorderColor(func() style.Color { return f.pal().Border }),
+					style.Radius(f.r+1),
+					style.Padding(8, 10),
+					style.FontSize(f.fs),
+					style.TextColor(func() style.Color { return f.pal().Text }),
+				).Label(w.tx(w.texts.Body)).Disabled(isBusy)
 				w.problemLine(f, "fb-body-problem", feedback.ProblemBodyShort, feedback.ProblemBodyLong, feedback.ProblemKind)
 			})
-			w.attachments(f, busy)
-			w.options(f, busy)
+			w.attachments(f)
+			w.options(f, isBusy)
 		})
 	})
 	w.footer(f)
@@ -132,48 +194,85 @@ func (w *Window) formPage(f *frame) {
 
 // problemLine shows the form's problem among ps, once Send was pressed.
 func (w *Window) problemLine(f *frame, key string, ps ...feedback.Problem) {
-	if !w.tried {
-		return
-	}
-	for _, x := range w.problems {
-		if slices.Contains(ps, x) {
-			ui.Text(f.c.Key(key), w.problemText(x)).FontSize(f.fs-1.5).TextColor(f.p.Danger).Margin(4, 0, 0, 0)
+	ui.Dynamic(func() {
+		w.rev.Get()
+		if !w.tried {
 			return
 		}
-	}
+		for _, x := range w.problems {
+			if slices.Contains(ps, x) {
+				ui.Text(w.problemText(x)).Key(key).Style(
+					style.FontSize(f.fs-1.5),
+					style.TextColor(func() style.Color { return f.pal().Danger }),
+					style.Margin(4, 0, 0, 0),
+				)
+				return
+			}
+		}
+	})
 }
 
 // contextCard is the error report the window was opened with.
 func (w *Window) contextCard(f *frame) {
-	c, p := f.c, f.p
 	r := w.f.Report
-	bg, line := p.DangerBG, ui.RGBA(p.Danger.R, p.Danger.G, p.Danger.B, 0.35)
-	ui.Column(c.Key("fb-context")).Background(bg).Border(1, line).Radius(f.r+3).Padding(10, 12).Gap(8).Children(func() {
-		ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-			ui.Box(c).Size(16, 16).Radius(8).Background(p.Danger).AlignItems(ui.Center).Justify(ui.Center).Shrink(0).Children(func() {
-				ui.Text(c, "!").FontSize(11).FontWeight(700).TextColor(ui.Hex("#ffffff"))
+	ui.Column().Key("fb-context").Style(
+		style.Background(func() style.Color { return f.pal().DangerBG }),
+		style.BorderWidth(1),
+		style.BorderColor(func() style.Color {
+			d := f.pal().Danger
+			return style.RGBA(d.R, d.G, d.B, 0.35)
+		}),
+		style.Radius(f.r+3),
+		style.Padding(10, 12),
+		style.Gap(8),
+	).Children(func() {
+		ui.Row().Style(style.Align(style.Center), style.Gap(8)).Children(func() {
+			ui.Box().Style(
+				style.Width(16), style.Height(16), style.Radius(8),
+				style.Background(func() style.Color { return f.pal().Danger }),
+				style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true),
+			).Children(func() {
+				ui.Text("!").Style(style.FontSize(11), style.FontWeight(700), style.TextColor(style.Hex("#ffffff")))
 			})
 			title := r.Title
 			if title == "" {
 				title = w.tx(w.texts.ReportTitle)
 			}
-			ui.Text(c, title).FontSize(f.fs).FontWeight(600).TextColor(p.Danger).Grow(1).MinWidth(0)
+			ui.Text(title).Style(
+				style.FontSize(f.fs), style.FontWeight(600),
+				style.TextColor(func() style.Color { return f.pal().Danger }),
+				style.Grow(1), style.MinWidth(0),
+			)
 		})
-		ui.Column(c).Gap(3).Children(func() {
+		ui.Column().Style(style.Gap(3)).Children(func() {
 			for _, kv := range w.contextRows(r) {
-				ui.Row(c.Key("ctx-" + kv[0])).Gap(10).Children(func() {
-					ui.Text(c, kv[0]).FontSize(12).TextColor(p.TextMuted).Width(88).Shrink(0)
-					ui.Text(c, kv[1]).FontSize(12).TextColor(p.Text).Grow(1).MinWidth(0).Selectable()
+				ui.Row().Key("ctx-" + kv[0]).Style(style.Gap(10)).Children(func() {
+					ui.Text(kv[0]).Style(
+						style.FontSize(12),
+						style.TextColor(func() style.Color { return f.pal().TextMuted }),
+						style.Width(88), style.NoShrink(true),
+					)
+					ui.Text(kv[1]).Style(
+						style.FontSize(12),
+						style.TextColor(func() style.Color { return f.pal().Text }),
+						style.Grow(1), style.MinWidth(0),
+					).Selectable()
 				})
 			}
 		})
-		ui.Row(c.Key("fb-include")).AlignItems(ui.Center).Gap(4).Wrap().Children(func() {
-			ui.Checkbox(c.Key("fb-include-box"), &w.f.IncludeReport, w.tx(w.texts.IncludeReport, "count", strconv.Itoa(len(r.Logs)))).
-				FontSize(12).TextColor(p.TextSecondary).Disabled(w.busy() || w.failed())
-			ui.Text(c, "·").FontSize(12).TextColor(p.TextMuted)
-			if f.link("fb-report-preview", w.tx(w.texts.Preview), 12).Clicked() {
+		ui.Row().Key("fb-include").Style(style.Align(style.Center), style.Gap(4), style.Wrap(true)).Children(func() {
+			ui.Checkbox(w.includeReportSig, w.tx(w.texts.IncludeReport, "count", strconv.Itoa(len(r.Logs)))).Key("fb-include-box").
+				Style(
+					style.FontSize(12),
+					style.TextColor(func() style.Color { return f.pal().TextSecondary }),
+				).Disabled(func() bool {
+				w.rev.Get()
+				return w.busy() || w.failed()
+			})
+			ui.Text("·").Style(style.FontSize(12), style.TextColor(func() style.Color { return f.pal().TextMuted }))
+			f.link("fb-report-preview", w.tx(w.texts.Preview), 12).OnClick(func() {
 				w.openReportSheet()
-			}
+			})
 		})
 	})
 }
@@ -242,151 +341,212 @@ func (w *Window) stepName(s string) string {
 }
 
 // attachments is the grid of the images and the video.
-func (w *Window) attachments(f *frame, busy bool) {
-	c, p := f.c, f.p
-	nImg, nVid := len(w.f.Images), 0
-	if w.f.Video != "" {
-		nVid = 1
-	}
-	ui.Column(c).Gap(6).Children(func() {
-		ui.Row(c.Key("fb-att-head")).AlignItems(ui.End).Children(func() {
-			f.label(w.tx(w.texts.Attachments)).Grow(1)
-			if nImg+nVid > 0 {
-				f.muted(w.tx(w.texts.AttachCount, "images", strconv.Itoa(nImg), "videos", strconv.Itoa(nVid)))
-			}
-		})
-		grid := ui.Row(c.Key("fb-grid")).Gap(8)
-		grid.Children(func() {
-			if nImg+nVid == 0 {
-				if !busy {
-					addLabel := w.tx(w.texts.Add)
-					if sub := w.tx(w.texts.AddSub); sub != "" {
-						if w.zh() {
-							addLabel += sub
-						} else {
-							addLabel += " " + sub
+func (w *Window) attachments(f *frame) {
+	ui.Dynamic(func() {
+		w.rev.Get()
+		busy := w.busy() || w.failed()
+		nImg, nVid := len(w.f.Images), 0
+		if w.f.Video != "" {
+			nVid = 1
+		}
+		ui.Column().Style(style.Gap(6)).Children(func() {
+			ui.Row().Key("fb-att-head").Style(style.Align(style.End)).Children(func() {
+				f.label(w.tx(w.texts.Attachments)).Style(style.Grow(1))
+				if nImg+nVid > 0 {
+					f.muted(w.tx(w.texts.AttachCount, "images", strconv.Itoa(nImg), "videos", strconv.Itoa(nVid)))
+				}
+			})
+			grid := ui.Row().Key("fb-grid").Style(style.Gap(8)).OnFileDrop(func(fs []string) {
+				if len(fs) > 0 && !w.busy() && !w.failed() {
+					w.addFiles(fs)
+				}
+			})
+			grid.Children(func() {
+				if nImg+nVid == 0 {
+					if !busy {
+						addLabel := w.tx(w.texts.Add)
+						if sub := w.tx(w.texts.AddSub); sub != "" {
+							if w.zh() {
+								addLabel += sub
+							} else {
+								addLabel += " " + sub
+							}
 						}
+						add := ui.ButtonBase().Key("fb-add").Style(
+							style.Grow(1), style.MinWidth(0), style.Radius(f.r+2),
+							style.Background(func() style.Color { return f.pal().Raised }),
+							style.BorderWidth(1),
+							style.BorderColor(func() style.Color { return f.pal().BorderStrong }),
+							style.BorderStyle(style.Dashed),
+							style.Align(style.Center), style.Justify(style.Start),
+							style.Gap(10), style.Padding(10, 12),
+						).Label(w.tx(w.texts.AddFiles))
+						add.Children(func() {
+							ui.Box().Style(
+								style.Width(28), style.Height(28), style.Radius(f.r),
+								style.Background(func() style.Color { return f.pal().Track }),
+								style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true),
+							).Children(func() {
+								plus(13, 1.4, f.paintColor(func(p *Palette) style.Color { return p.TextSecondary }))
+							})
+							ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
+								ui.Text(addLabel).Style(
+									style.FontSize(f.fs), style.FontWeight(500),
+									style.TextColor(func() style.Color { return f.pal().Text }),
+								)
+								f.muted(w.tx(w.texts.AttachHint))
+							})
+						})
+						add.OnClick(func() { w.pickFiles() })
 					}
-					add := ui.ButtonBase(c.Key("fb-add")).Grow(1).MinWidth(0).Radius(f.r+2).Background(p.Raised).
-						Border(1, p.BorderStrong).BorderStyle(ui.BorderDashed).
-						AlignItems(ui.Center).Justify(ui.Start).Gap(10).Padding(10, 12).Label(w.tx(w.texts.AddFiles))
+					return
+				}
+				for i, path := range w.files() {
+					w.tile(f, i, path, busy)
+				}
+				if (nImg < feedback.MaxImages || nVid == 0) && !busy {
+					add := ui.ButtonBase().Key("fb-add").Style(
+						style.Width(tileSide), style.Height(tileSide), style.Radius(f.r+2),
+						style.BorderWidth(1),
+						style.BorderColor(func() style.Color { return f.pal().BorderStrong }),
+						style.BorderStyle(style.Dashed),
+						style.Direction(style.Vertical), style.Align(style.Center), style.Justify(style.Center),
+						style.Gap(3), style.Padding(0, 6), style.NoShrink(true),
+					).Label(w.tx(w.texts.AddFiles))
 					add.Children(func() {
-						ui.Box(c).Size(28, 28).Radius(f.r).Background(p.Track).AlignItems(ui.Center).Justify(ui.Center).Shrink(0).Children(func() {
-							plus(c, 13, 1.4, p.TextSecondary)
-						})
-						ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-							ui.Text(c, addLabel).FontSize(f.fs).FontWeight(500).TextColor(p.Text)
-							f.muted(w.tx(w.texts.AttachHint))
-						})
+						plus(16, 1.3, f.paintColor(func(p *Palette) style.Color { return p.TextMuted })).Style(style.Margin(0, 0, 2, 0))
+						ui.Text(w.tx(w.texts.Add)).Style(
+							style.FontSize(11),
+							style.TextColor(func() style.Color { return f.pal().TextMuted }),
+							style.TextAlign(style.Center),
+						)
 					})
-					if add.Clicked() {
-						w.pickFiles()
-					}
+					add.OnClick(func() { w.pickFiles() })
 				}
-				return
+			})
+			if nImg+nVid > 0 {
+				f.muted(w.tx(w.texts.AttachHint))
 			}
-			for i, path := range w.files() {
-				w.tile(f, i, path, busy)
+			if w.fileErr != "" {
+				ui.Text(w.fileErr).Key("fb-file-err").Style(
+					style.FontSize(f.fs-1.5),
+					style.TextColor(func() style.Color { return f.pal().Danger }),
+				)
 			}
-			if (nImg < feedback.MaxImages || nVid == 0) && !busy {
-				add := ui.ButtonBase(c.Key("fb-add")).Size(tileSide, tileSide).Radius(f.r+2).Border(1, p.BorderStrong).BorderStyle(ui.BorderDashed).
-					Column().AlignItems(ui.Center).Justify(ui.Center).Gap(3).Padding(0, 6).Shrink(0).Label(w.tx(w.texts.AddFiles))
-				add.Children(func() {
-					plus(c, 16, 1.3, p.TextMuted).Margin(0, 0, 2, 0)
-					ui.Text(c, w.tx(w.texts.Add)).FontSize(11).TextColor(p.TextMuted).TextAlign(ui.Center)
-				})
-				if add.Clicked() {
-					w.pickFiles()
-				}
-			}
+			w.problemLine(f, "fb-files-problem", feedback.ProblemTooManyImages, feedback.ProblemImageMissing, feedback.ProblemImageTooLarge,
+				feedback.ProblemImageType, feedback.ProblemVideoMissing, feedback.ProblemVideoTooLarge, feedback.ProblemVideoType)
 		})
-		if fs := grid.DroppedFiles(); len(fs) > 0 && !busy {
-			w.addFiles(fs)
-		}
-		if nImg+nVid > 0 {
-			f.muted(w.tx(w.texts.AttachHint))
-		}
-		if w.fileErr != "" {
-			ui.Text(c.Key("fb-file-err"), w.fileErr).FontSize(f.fs - 1.5).TextColor(p.Danger)
-		}
-		w.problemLine(f, "fb-files-problem", feedback.ProblemTooManyImages, feedback.ProblemImageMissing, feedback.ProblemImageTooLarge,
-			feedback.ProblemImageType, feedback.ProblemVideoMissing, feedback.ProblemVideoTooLarge, feedback.ProblemVideoType)
 	})
 }
 
 // tile is an attachment's thumbnail: a click previews it, ✕ removes it.
 func (w *Window) tile(f *frame, i int, path string, busy bool) {
-	c, p := f.c, f.p
 	t := w.picture(path, thumbPx)
 	video := w.f.Video == path && i == len(w.f.Images)
 	name := filepath.Base(path)
-	b := ui.ButtonBase(c.Key("tile:"+path)).Size(tileSide, tileSide).Radius(f.r+3).Border(1, p.Border).Background(p.Track).Clip().Shrink(0).Label(name)
+	idx := i
+	b := ui.ButtonBase().Key("tile:"+path).Style(
+		style.Width(tileSide), style.Height(tileSide), style.Radius(f.r+3),
+		style.BorderWidth(1),
+		style.BorderColor(func() style.Color { return f.pal().Border }),
+		style.Background(func() style.Color { return f.pal().Track }),
+		style.Overflow(style.Clip), style.NoShrink(true),
+	).Label(name)
 	b.Children(func() {
 		switch {
 		case t.bmp != nil:
-			ui.Image(c, t.bmp).Absolute().Left(0).Top(0).Size(tileSide, tileSide).Fit(ui.Cover)
+			ui.Image(t.bmp).Fit(ui.Cover).Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Width(tileSide), style.Height(tileSide))
 		case t.loading:
-			ui.Spinner(c).Size(14, 14)
+			ui.Spinner().Style(style.Width(14), style.Height(14))
 		case video:
-			ui.Box(c).Absolute().Left(0).Top(0).Size(tileSide, tileSide).Background(ui.Hex("#1a1a1a"))
+			ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Width(tileSide), style.Height(tileSide), style.Background(style.Hex("#1a1a1a")))
 		default:
-			ui.Text(c, strings.ToUpper(strings.TrimPrefix(filepath.Ext(name), "."))).FontSize(11).TextColor(p.TextMuted)
+			ui.Text(strings.ToUpper(strings.TrimPrefix(filepath.Ext(name), "."))).Style(
+				style.FontSize(11),
+				style.TextColor(func() style.Color { return f.pal().TextMuted }),
+			)
 		}
 		if video {
-			playButton(c, 28).Absolute().Left((tileSide - 28) / 2).Top((tileSide - 28) / 2)
+			playButton(28).Style(style.Position(style.Absolute), style.Left((tileSide-28)/2), style.Top((tileSide-28)/2))
 			if t.dur > 0 {
-				ui.Box(c).Absolute().Left(6).Bottom(6).Background(ui.RGBA(0, 0, 0, 0.62)).Radius(5).Padding(1, 5).Children(func() {
-					ui.Text(c, clock(t.dur)).FontSize(10.5).TextColor(ui.Hex("#ffffff"))
+				ui.Box().Style(style.Position(style.Absolute), style.Left(6), style.Bottom(6), style.Background(style.RGBA(0, 0, 0, 0.62)), style.Radius(5), style.Padding(1, 5)).Children(func() {
+					ui.Text(clock(t.dur)).Style(style.FontSize(10.5), style.TextColor(style.Hex("#ffffff")))
 				})
 			}
 		}
 		if !busy {
-			rm := ui.ButtonBase(c.Key("rm")).Absolute().Top(5).Right(5).Size(18, 18).Radius(9).Background(ui.RGBA(0, 0, 0, 0.6)).
-				Label(w.tx(w.texts.Remove) + " " + name)
-			rm.Children(func() { cross(c, 10, 1.4, ui.Hex("#ffffff")) })
-			if rm.Clicked() {
-				w.removeFile(i)
-			}
+			rm := ui.ButtonBase().Key("rm").Style(
+				style.Position(style.Absolute), style.Top(5), style.Right(5),
+				style.Width(18), style.Height(18), style.Radius(9),
+				style.Background(style.RGBA(0, 0, 0, 0.6)),
+			).Label(w.tx(w.texts.Remove) + " " + name)
+			rm.Children(func() {
+				cross(10, 1.4, fixedColor(style.Hex("#ffffff")))
+			})
+			rm.OnClick(func() {
+				w.removeFile(idx)
+			})
 		}
 	})
-	if b.Clicked() {
-		w.viewer = i
-	}
+	b.OnClick(func() {
+		w.viewer = idx
+		w.invalidate()
+	})
 }
 
 // options are the email and the diagnostics, grouped in a single settings card.
-func (w *Window) options(f *frame, busy bool) {
-	c, p := f.c, f.p
-	ui.Column(c.Key("fb-options")).Background(p.Raised).Border(1, p.Separator).Radius(f.r + 3).Children(func() {
-		ui.Column(c).Padding(11, 14).Children(func() {
-			ui.Row(c.Key("fb-email")).AlignItems(ui.Center).Gap(14).Children(func() {
-				ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
+func (w *Window) options(f *frame, isBusy func() bool) {
+	ui.Column().Key("fb-options").Style(
+		style.Background(func() style.Color { return f.pal().Raised }),
+		style.BorderWidth(1),
+		style.BorderColor(func() style.Color { return f.pal().Separator }),
+		style.Radius(f.r+3),
+	).Children(func() {
+		ui.Column().Style(style.Padding(11, 14)).Children(func() {
+			ui.Row().Key("fb-email").Style(style.Align(style.Center), style.Gap(14)).Children(func() {
+				ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
 					f.text(w.tx(w.texts.Email))
-					desc := w.tx(w.texts.EmailNeeded)
-					if w.who.Linked && w.who.EmailHint != "" {
-						desc = w.tx(w.texts.EmailLinked, "email", w.who.EmailHint)
-					}
-					f.muted(desc)
+					ui.Text(func() string {
+						w.rev.Get()
+						if w.who.Linked && w.who.EmailHint != "" {
+							return w.tx(w.texts.EmailLinked, "email", w.who.EmailHint)
+						}
+						return w.tx(w.texts.EmailNeeded)
+					}).Style(
+						style.FontSize(f.fs-1.5),
+						style.TextColor(func() style.Color { return f.pal().TextMuted }),
+					)
 				})
-				ph := w.tx(w.texts.EmailPlaceholder)
-				if w.who.Linked {
-					ph = w.tx(w.texts.Optional)
-				}
-				ui.TextInput(c.Key("fb-email-in"), &w.f.Email).Placeholder(ph).Label(w.tx(w.texts.Email)).Width(210).Shrink(1).MinWidth(140).
-					Background(p.Background).Border(1, p.Border).Radius(f.r).Padding(7, 10).FontSize(f.fs).Disabled(busy)
+				ui.TextInput(w.emailSig).Placeholder(func() string {
+					w.rev.Get()
+					if w.who.Linked {
+						return w.tx(w.texts.Optional)
+					}
+					return w.tx(w.texts.EmailPlaceholder)
+				}).Key("fb-email-in").Label(w.tx(w.texts.Email)).Style(
+					style.Width(210), style.Shrink(1), style.MinWidth(140),
+					style.Background(func() style.Color { return f.pal().Background }),
+					style.BorderWidth(1),
+					style.BorderColor(func() style.Color { return f.pal().Border }),
+					style.Radius(f.r), style.Padding(7, 10), style.FontSize(f.fs),
+				).Disabled(isBusy)
 			})
 			w.problemLine(f, "fb-email-problem", feedback.ProblemEmailRequired, feedback.ProblemEmailInvalid)
 		})
-		ui.Box(c).Height(1).Background(p.Separator).Shrink(0)
-		ui.Row(c.Key("fb-diag")).AlignItems(ui.Center).Gap(14).Padding(11, 14).Children(func() {
-			ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
+		ui.Box().Style(
+			style.Height(1),
+			style.Background(func() style.Color { return f.pal().Separator }),
+			style.NoShrink(true),
+		)
+		ui.Row().Key("fb-diag").Style(style.Align(style.Center), style.Gap(14), style.Padding(11, 14)).Children(func() {
+			ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
 				f.text(w.tx(w.texts.Diagnostics))
 				f.muted(w.tx(w.texts.DiagnosticsHint))
-				if f.link("fb-diag-preview", w.tx(w.texts.Preview), f.fs-1).Margin(2, 0, 0, 0).Clicked() {
+				f.link("fb-diag-preview", w.tx(w.texts.Preview), f.fs-1).Style(style.Margin(2, 0, 0, 0)).OnClick(func() {
 					w.openDiagnosticsSheet()
-				}
+				})
 			})
-			f.toggle("fb-diag-switch", &w.f.Diagnostics, w.tx(w.texts.Diagnostics)).Disabled(busy)
+			f.toggle("fb-diag-switch", w.diagSig, w.tx(w.texts.Diagnostics)).Disabled(isBusy)
 		})
 	})
 }
@@ -394,68 +554,94 @@ func (w *Window) options(f *frame, busy bool) {
 // footer: the privacy line and Your feedback, or the progress, or the
 // failure; Cancel and Send.
 func (w *Window) footer(f *frame) {
-	c, p := f.c, f.p
-	ui.Box(c).Height(1).Background(p.Separator).Shrink(0)
-	ui.Row(c.Key("fb-foot")).AlignItems(ui.Center).Gap(10).Padding(12, padX).Background(p.Raised).Shrink(0).Children(func() {
-		left := ui.Column(c).Grow(1).MinWidth(0).Gap(3)
-		switch {
-		case w.busy():
-			left.Children(func() { w.progress(f) })
-			if f.button("fb-cancel", w.tx(w.texts.Cancel)).Clicked() {
-				w.cancelSend()
-			}
-			f.primary("fb-send", w.tx(w.texts.Send), true)
-		case w.failed():
-			left.Children(func() {
-				ui.Text(c.Key("fb-failed"), w.failText()).FontSize(f.fs - 1.5).TextColor(p.Danger).Selectable()
-			})
-			if f.button("fb-discard", w.tx(w.texts.Discard)).Clicked() {
-				w.discard()
-			}
-			if f.primary("fb-retry", w.tx(w.texts.Retry), false).Clicked() {
-				w.retry()
-			}
-		default:
-			left.Children(func() {
-				if w.prepErr != "" {
-					ui.Text(c.Key("fb-prep-err"), w.tx(w.texts.SendFailed, "error", w.prepErr)).FontSize(f.fs - 1.5).TextColor(p.Danger).Selectable()
-				}
-				ui.Text(c.Key("fb-privacy-line"), w.tx(w.texts.Privacy)).FontSize(f.fs - 1.5).TextColor(p.TextMuted)
-				ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
-					// A link people can tab to (a focusable button), not a span.
-					if w.opt.PrivacyURL != "" && f.link("fb-privacy", w.tx(w.texts.PrivacyLink), f.fs-1.5).Clicked() {
-						w.openURL(w.opt.PrivacyURL)
-					}
-					if w.m == nil {
-						return
-					}
-					if w.opt.PrivacyURL != "" {
-						ui.Text(c, "·").FontSize(f.fs - 1.5).TextColor(p.TextMuted)
-					}
-					n := len(w.history)
-					if f.link("fb-history", w.tx(w.texts.HistoryCount, "count", strconv.Itoa(n)), f.fs-1).Clicked() {
-						w.OpenHistory()
-					}
-					if w.Unread() > 0 {
-						dot(c, 7, p.Accent).Tooltip(w.tx(w.texts.NewReply))
-					}
+	ui.Box().Style(
+		style.Height(1),
+		style.Background(func() style.Color { return f.pal().Separator }),
+		style.NoShrink(true),
+	)
+	ui.Row().Key("fb-foot").Style(
+		style.Align(style.Center), style.Gap(10), style.Padding(12, padX),
+		style.Background(func() style.Color { return f.pal().Raised }),
+		style.NoShrink(true),
+	).Children(func() {
+		ui.Dynamic(func() {
+			w.rev.Get()
+			left := ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(3))
+			switch {
+			case w.busy():
+				left.Children(func() { w.progress(f) })
+				f.button("fb-cancel", w.tx(w.texts.Cancel)).OnClick(func() {
+					w.cancelSend()
 				})
-			})
-			if f.button("fb-cancel", w.tx(w.texts.Cancel)).Clicked() {
-				w.f, w.tried, w.problems, w.fileErr, w.prepErr = form{Diagnostics: true, Email: w.f.Email}, false, nil, "", ""
-				w.dropMedia()
-				w.Close()
+				f.primary("fb-send", w.tx(w.texts.Send), func() bool { return true })
+			case w.failed():
+				left.Children(func() {
+					ui.Text(w.failText()).Key("fb-failed").Style(
+						style.FontSize(f.fs-1.5),
+						style.TextColor(func() style.Color { return f.pal().Danger }),
+					).Selectable()
+				})
+				f.button("fb-discard", w.tx(w.texts.Discard)).OnClick(func() {
+					w.discard()
+				})
+				f.primary("fb-retry", w.tx(w.texts.Retry), nil).OnClick(func() {
+					w.retry()
+				})
+			default:
+				left.Children(func() {
+					if w.prepErr != "" {
+						ui.Text(w.tx(w.texts.SendFailed, "error", w.prepErr)).Key("fb-prep-err").Style(
+							style.FontSize(f.fs-1.5),
+							style.TextColor(func() style.Color { return f.pal().Danger }),
+						).Selectable()
+					}
+					ui.Text(w.tx(w.texts.Privacy)).Key("fb-privacy-line").Style(
+						style.FontSize(f.fs-1.5),
+						style.TextColor(func() style.Color { return f.pal().TextMuted }),
+					)
+					ui.Row().Style(style.Align(style.Center), style.Gap(6)).Children(func() {
+						// A link people can tab to (a focusable button), not a span.
+						if w.opt.PrivacyURL != "" {
+							f.link("fb-privacy", w.tx(w.texts.PrivacyLink), f.fs-1.5).OnClick(func() {
+								w.openURL(w.opt.PrivacyURL)
+							})
+						}
+						if w.m == nil {
+							return
+						}
+						if w.opt.PrivacyURL != "" {
+							ui.Text("·").Style(
+								style.FontSize(f.fs-1.5),
+								style.TextColor(func() style.Color { return f.pal().TextMuted }),
+							)
+						}
+						n := len(w.history)
+						f.link("fb-history", w.tx(w.texts.HistoryCount, "count", strconv.Itoa(n)), f.fs-1).OnClick(func() {
+							w.OpenHistory()
+						})
+						if w.Unread() > 0 {
+							dot(7, func() style.Color { return f.pal().Accent }).Tooltip(w.tx(w.texts.NewReply))
+						}
+					})
+				})
+				f.button("fb-cancel", w.tx(w.texts.Cancel)).OnClick(func() {
+					w.f, w.tried, w.problems, w.fileErr, w.prepErr = form{Diagnostics: true, Email: w.f.Email}, false, nil, "", ""
+					w.dropMedia()
+					w.invalidate()
+					w.Close()
+				})
+				f.primary("fb-send", w.tx(w.texts.Send), func() bool {
+					return strings.TrimSpace(w.bodySig.Get()) == "" || w.m == nil
+				}).OnClick(func() {
+					w.send()
+				})
 			}
-			if f.primary("fb-send", w.tx(w.texts.Send), strings.TrimSpace(w.f.Body) == "" || w.m == nil).Clicked() {
-				w.send()
-			}
-		}
+		})
 	})
 }
 
 // progress is the sending's line and bar.
 func (w *Window) progress(f *frame) {
-	c, p := f.c, f.p
 	st := w.st
 	if st.Phase == feedback.Sending && st.TotalBytes > 0 {
 		f.muted(w.tx(w.texts.Sending, "size", mb(st.SentBytes)+" / "+mb(st.TotalBytes)+" MB"))
@@ -468,12 +654,21 @@ func (w *Window) progress(f *frame) {
 	if st.Phase == feedback.Sending && st.TotalBytes > 0 {
 		v = st.Fraction()
 	}
-	bar := ui.Box(c.Key("fb-progress")).Height(4).Radius(2).Background(p.Separator).Margin(3, 0, 0, 0).Clip().Role(ui.RoleProgress)
+	bar := ui.Box().Key("fb-progress").Style(
+		style.Height(4), style.Radius(2),
+		style.Background(func() style.Color { return f.pal().Separator }),
+		style.Margin(3, 0, 0, 0), style.Overflow(style.Clip),
+	).Role(ui.RoleProgress)
 	bar.Children(func() {
 		if v >= 0 {
-			ui.Box(c).Height(4).WidthPercent(float32(v * 100)).Background(p.Accent).Radius(2)
+			ui.Box().Style(
+				style.Height(4),
+				style.Width(style.Percent(float32(v*100))),
+				style.Background(func() style.Color { return f.pal().Accent }),
+				style.Radius(2),
+			)
 		} else {
-			ui.Progress(c, -1).Height(4)
+			ui.ProgressBar(-1.0).Style(style.Height(4))
 		}
 	})
 }
@@ -501,30 +696,65 @@ func (w *Window) failText() string {
 // ---- sent ----
 
 func (w *Window) donePage(f *frame) {
-	c, p := f.c, f.p
-	w.header(f, w.tx(w.texts.WindowTitle))
-	ui.Column(c.Key("fb-done")).Grow(1).AlignItems(ui.Center).Justify(ui.Center).Padding(34, 28, 26, 28).Gap(6).Children(func() {
-		ui.Box(c).Size(44, 44).Radius(22).Background(ui.RGBA(p.Accent.R, p.Accent.G, p.Accent.B, 0.15)).AlignItems(ui.Center).Justify(ui.Center).
-			Margin(0, 0, 6, 0).Children(func() { check(c, 22, 2.2, p.Accent) })
-		ui.Text(c, w.tx(w.texts.SentTitle)).FontSize(16).FontWeight(600).TextColor(p.Text).Role(ui.RoleHeading)
-		body := w.tx(w.texts.SentBody)
-		before, after, _ := strings.Cut(body, "{number}")
-		ui.RichText(c.Key("fb-done-body"),
-			ui.Span{Text: before},
-			ui.Span{Text: "\u00a0" + w.doneNum + "\u00a0", Font: f.th.mono(), Color: p.Text, Background: p.Track, Radius: 5},
-			ui.Span{Text: after},
-		).FontSize(f.fs).TextColor(p.TextMuted).TextAlign(ui.Center).MaxWidth(460).Selectable()
+	w.header(f, func() string { return w.tx(w.texts.WindowTitle) })
+	ui.Column().Key("fb-done").Style(
+		style.Grow(1), style.Align(style.Center), style.Justify(style.Center),
+		style.Padding(34, 28, 26, 28), style.Gap(6),
+	).Children(func() {
+		ui.Box().Style(
+			style.Width(44), style.Height(44), style.Radius(22),
+			style.Background(func() style.Color {
+				a := f.pal().Accent
+				return style.RGBA(a.R, a.G, a.B, 0.15)
+			}),
+			style.Align(style.Center), style.Justify(style.Center), style.Margin(0, 0, 6, 0),
+		).Children(func() {
+			check(22, 2.2, f.paintColor(func(p *Palette) style.Color { return p.Accent }))
+		})
+		ui.Text(w.tx(w.texts.SentTitle)).Style(
+			style.FontSize(16), style.FontWeight(600),
+			style.TextColor(func() style.Color { return f.pal().Text }),
+		).Role(ui.RoleHeading)
+		ui.Spans(func() []ui.Span {
+			w.rev.Get()
+			p := f.pal()
+			body := w.tx(w.texts.SentBody)
+			before, after, _ := strings.Cut(body, "{number}")
+			return []ui.Span{
+				{Text: before},
+				{Text: "\u00a0" + w.doneNum + "\u00a0", Style: style.Of(style.Font(f.th.mono()), style.TextColor(p.Text), style.Background(p.Track), style.Radius(5))},
+				{Text: after},
+			}
+		}).Key("fb-done-body").Style(
+			style.FontSize(f.fs),
+			style.TextColor(func() style.Color { return f.pal().TextMuted }),
+			style.TextAlign(style.Center), style.MaxWidth(460),
+		).Selectable()
 	})
-	ui.Box(c).Height(1).Background(p.Separator).Shrink(0)
-	ui.Row(c.Key("fb-foot")).AlignItems(ui.Center).Gap(10).Padding(12, padX).Background(p.Raised).Shrink(0).Children(func() {
-		ui.Box(c).Grow(1)
-		if w.doneID != "" && f.button("fb-view", w.tx(w.texts.ViewIt)).Clicked() {
-			w.openThread(w.doneID)
-		}
-		if f.primary("fb-done-close", w.tx(w.texts.Close), false).Clicked() {
+	ui.Box().Style(
+		style.Height(1),
+		style.Background(func() style.Color { return f.pal().Separator }),
+		style.NoShrink(true),
+	)
+	ui.Row().Key("fb-foot").Style(
+		style.Align(style.Center), style.Gap(10), style.Padding(12, padX),
+		style.Background(func() style.Color { return f.pal().Raised }),
+		style.NoShrink(true),
+	).Children(func() {
+		ui.Box().Style(style.Grow(1))
+		ui.Dynamic(func() {
+			w.rev.Get()
+			if w.doneID != "" {
+				f.button("fb-view", w.tx(w.texts.ViewIt)).OnClick(func() {
+					w.openThread(w.doneID)
+				})
+			}
+		})
+		f.primary("fb-done-close", w.tx(w.texts.Close), nil).OnClick(func() {
 			w.m.Reset()
 			w.page = pageForm
+			w.invalidate()
 			w.Close()
-		}
+		})
 	})
 }

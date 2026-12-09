@@ -140,7 +140,7 @@ func (w *Window) ViewSent() {
 }
 
 // Reply sends a reply in the thread open.
-func (w *Window) Reply(body string) { w.replyText = body; w.sendReply() }
+func (w *Window) Reply(body string) { w.replyText = body; w.replySig.Set(body); w.sendReply() }
 
 // Back goes back a page (the thread to the history, the history to the
 // form).

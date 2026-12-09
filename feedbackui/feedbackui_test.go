@@ -166,7 +166,7 @@ func (e *env) files() []string {
 	return append(out, movie(e.t, filepath.Join(d, "screen-recording.mov")))
 }
 
-func (e *env) frame() { e.tt.Frame(); e.tt.Frame() }
+func (e *env) frame() { e.w.syncToSignals(); e.tt.Frame(); e.tt.Frame() }
 
 func (e *env) click(s string) {
 	e.t.Helper()
@@ -224,9 +224,9 @@ func TestEmptyFormValidates(t *testing.T) {
 func TestThemeDrawsControls(t *testing.T) {
 	e := newEnv(t, "")
 	var drawn []string
-	e.w.opt.Theme.PrimaryButton = func(c *ui.Context, label string) ui.Element {
+	e.w.opt.Theme.PrimaryButton = func(label string) ui.Element {
 		drawn = append(drawn, label)
-		return ui.Button(c, label)
+		return ui.Button(label)
 	}
 	e.w.Open(feedback.Prefill{})
 	e.frame()
@@ -470,11 +470,11 @@ func TestOpenIsOneWindow(t *testing.T) {
 func TestReportLinkAndPanel(t *testing.T) {
 	e := newEnv(t, "")
 	rep := capture(t, e.m)
-	app := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Children(func() {
-			ui.Text(c, "Transcription failed: the engine ran out of memory.")
-			ReportLink(c, e.w, rep)
-			e.w.HistoryPanel(c)
+	app := ui.NewTester(func() {
+		ui.Column().Children(func() {
+			ui.Text("Transcription failed: the engine ran out of memory.")
+			ReportLink(e.w, rep)
+			e.w.HistoryPanel()
 		})
 	}, 600, 400)
 	app.Frame()
@@ -497,14 +497,14 @@ func TestReportLinkFuncCapturesOnClick(t *testing.T) {
 	e := newEnv(t, "")
 	captures := 0
 	var rep *feedback.Report
-	app := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Children(func() {
+	app := ui.NewTester(func() {
+		ui.Column().Children(func() {
 			for _, k := range []string{"a", "b", "c"} {
-				ReportLinkFunc(c.Key(k), e.w, func() *feedback.Report {
+				ReportLinkFunc(e.w, func() *feedback.Report {
 					captures++
 					rep = capture(t, e.m)
 					return rep
-				})
+				}).Key(k)
 			}
 		})
 	}, 600, 400)

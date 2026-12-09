@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strconv"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -29,6 +30,7 @@ func (w *Window) openDiagnosticsSheet() {
 		w.opt.BeforeCollect()
 	}
 	w.sheet = sheet{open: true, title: w.tx(w.texts.WhatIsSent), sub: w.tx(w.texts.WhatIsSentDiag), loading: true, diagnostics: true}
+	w.invalidate()
 	m, email := w.m, w.f.Email
 	w.async(func() {
 		text := m.Diagnostics(email).Preview()
@@ -47,45 +49,76 @@ func (w *Window) openReportSheet() {
 	}
 	data, _ := json.MarshalIndent(r, "", "  ")
 	w.sheet = sheet{open: true, title: w.tx(w.texts.WhatIsSent), sub: w.tx(w.texts.WhatIsSentReport), text: string(data)}
+	w.invalidate()
 }
 
 func (w *Window) sheetLayer(f *frame) {
-	if !w.sheet.open {
-		return
-	}
-	c, p := f.c, f.p
-	cw, ch := c.Size()
-	ui.DialogBase(c.Key("fb-sheet"), &w.sheet.open, func(backdrop, panel ui.Element) {
-		backdrop.Background(ui.RGBA(0, 0, 0, 0.45))
-		panel.Width(min(cw-40, 520)).MaxHeight(ch-40).Background(p.Background).Radius(12).Border(1, p.Border).
-			Shadow(0, 12, 40, 0, ui.RGBA(0, 0, 0, 0.35)).Padding(16, padX).Gap(12).Label(w.sheet.title)
-		panel.Children(func() {
-			ui.Column(c).Gap(2).Shrink(0).Children(func() {
-				ui.Text(c, w.sheet.title).FontSize(15).FontWeight(600).TextColor(p.Text).Role(ui.RoleHeading)
+	c := ui.Current()
+	winSize := c.Size()
+	ui.Effect(func() {
+		if !w.sheetOpenSig.Get() && w.sheet.open {
+			w.sheet = sheet{}
+		}
+	})
+	ui.DialogBase(w.sheetOpenSig, func(backdrop, panel ui.Element) {
+		backdrop.Style(s.Background(s.RGBA(0, 0, 0, 0.45)))
+		panel.Key("fb-sheet").Style(
+			s.Width(func() s.Length { return s.Px(min(winSize.Get().Width-40, 520)) }),
+			s.MaxHeight(func() s.Length { return s.Px(winSize.Get().Height - 40) }),
+			s.Background(func() s.Color { return f.pal().Background }),
+			s.Radius(12),
+			s.BorderWidth(1),
+			s.BorderColor(func() s.Color { return f.pal().Border }),
+			s.Shadow(s.BoxShadow{Y: 12, Blur: 40, Color: s.RGBA(0, 0, 0, 0.35)}),
+			s.Padding(16, padX),
+			s.Gap(12),
+		).Label(func() string {
+			w.rev.Get()
+			return w.sheet.title
+		})
+		ui.Dynamic(func() {
+			w.rev.Get()
+			ui.Column().Style(s.Gap(2), s.NoShrink(true)).Children(func() {
+				ui.Text(w.sheet.title).Style(
+					s.FontSize(15), s.FontWeight(600),
+					s.TextColor(func() s.Color { return f.pal().Text }),
+				).Role(ui.RoleHeading)
 				f.muted(w.sheet.sub)
 			})
-			ui.Scroll(c.Key("fb-sheet-scroll")).Grow(1).MinHeight(80).Background(p.Raised).Border(1, p.Border).Radius(f.r + 1).Children(func() {
+			ui.ScrollView().Key("fb-sheet-scroll").Style(
+				s.Grow(1), s.MinHeight(80),
+				s.Background(func() s.Color { return f.pal().Raised }),
+				s.BorderWidth(1),
+				s.BorderColor(func() s.Color { return f.pal().Border }),
+				s.Radius(f.r+1),
+			).Children(func() {
 				if w.sheet.loading {
-					ui.Row(c).Padding(10).Gap(8).AlignItems(ui.Center).Children(func() {
-						ui.Spinner(c).Size(14, 14)
+					ui.Row().Style(s.Padding(10), s.Gap(8), s.Align(s.Center)).Children(func() {
+						ui.Spinner().Style(s.Width(14), s.Height(14))
 						f.muted(w.tx(w.texts.Loading))
 					})
 					return
 				}
-				ui.Text(c, w.sheet.text).Font(f.th.mono()).FontSize(11).TextColor(p.Text).Padding(10).Selectable()
+				ui.Text(w.sheet.text).Style(
+					s.Font(f.th.mono()), s.FontSize(11),
+					s.TextColor(func() s.Color { return f.pal().Text }),
+					s.Padding(10),
+				).Selectable()
 			})
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
+			ui.Row().Style(s.Gap(8), s.Align(s.Center), s.NoShrink(true)).Children(func() {
 				if w.sheet.copied {
 					f.muted(w.tx(w.texts.Copied))
 				}
-				ui.Box(c).Grow(1)
-				if f.button("fb-sheet-copy", w.tx(w.texts.Copy)).Disabled(w.sheet.loading).Clicked() {
-					c.WriteClipboard(w.sheet.text)
+				ui.Box().Style(s.Grow(1))
+				f.button("fb-sheet-copy", w.tx(w.texts.Copy)).Disabled(w.sheet.loading).OnClick(func() {
+					ui.Current().WriteClipboard(w.sheet.text)
 					w.sheet.copied = true
-				}
-				if f.primary("fb-sheet-done", w.tx(w.texts.Done), false).Clicked() {
+					w.invalidate()
+				})
+				f.primary("fb-sheet-done", w.tx(w.texts.Done), nil).OnClick(func() {
 					w.sheet = sheet{}
-				}
+					w.invalidate()
+				})
 			})
 		})
 	})
@@ -94,50 +127,82 @@ func (w *Window) sheetLayer(f *frame) {
 // viewerLayer previews the attachment w.viewer: an image fitted to the
 // window, or the video in a web view; ‹ › go through them.
 func (w *Window) viewerLayer(f *frame) {
-	files := w.files()
-	if w.viewer < 0 || w.viewer >= len(files) {
-		if w.video.path != "" {
+	c := ui.Current()
+	winSize := c.Size()
+	ui.Watch(w.viewerOpenSig.Get, func(open, _ bool) {
+		if !open && w.viewer >= 0 {
+			w.viewer = -1
+			w.viewerSig.Set(-1)
 			w.video.stop()
 		}
-		w.viewer = -1
-		return
-	}
-	c := f.c
-	i := w.viewer
-	path := files[i]
-	video := i == len(w.f.Images) && w.f.Video != ""
-	if !video && w.video.path != "" {
-		w.video.stop()
-	}
-	open := true
-	cw, ch := c.Size()
-	picW, picH := min(cw-120, 760), min(ch-140, 475)
-	white := ui.Hex("#ffffff")
-	dlg := ui.DialogBase(c.Key("fb-viewer"), &open, func(backdrop, panel ui.Element) {
-		backdrop.Background(ui.RGBA(0, 0, 0, 0.78))
-		panel.Background(ui.Transparent).AlignItems(ui.Center).Gap(10).Label(filepath.Base(path))
-		panel.Children(func() {
-			ui.Row(c).AlignItems(ui.Center).Gap(14).Children(func() {
-				w.navButton(c, "fb-prev", -1, i > 0, len(files))
+	})
+	white := s.Hex("#ffffff")
+	ui.DialogBase(w.viewerOpenSig, func(backdrop, panel ui.Element) {
+		backdrop.Style(s.Background(s.RGBA(0, 0, 0, 0.78)))
+		panel.Key("fb-viewer").Style(
+			s.Background(s.Transparent),
+			s.Align(s.Center),
+			s.Gap(10),
+		).Label(func() string {
+			w.rev.Get()
+			i := w.viewerSig.Get()
+			files := w.files()
+			if i >= 0 && i < len(files) {
+				return filepath.Base(files[i])
+			}
+			return ""
+		})
+		// ← and → go through the attachments while the preview shows.
+		ui.Shortcut(0, ui.KeyLeft, func() {
+			if w.viewer > 0 {
+				w.viewer--
+				w.invalidate()
+			}
+		})
+		ui.Shortcut(0, ui.KeyRight, func() {
+			if w.viewer >= 0 && w.viewer < len(w.files())-1 {
+				w.viewer++
+				w.invalidate()
+			}
+		})
+		ui.Dynamic(func() {
+			w.rev.Get()
+			i := w.viewerSig.Get()
+			files := w.files()
+			if i < 0 || i >= len(files) {
+				if w.video.path != "" {
+					w.video.stop()
+				}
+				return
+			}
+			path := files[i]
+			video := i == len(w.f.Images) && w.f.Video != ""
+			if !video && w.video.path != "" {
+				w.video.stop()
+			}
+			sz := winSize.Get()
+			picW, picH := min(sz.Width-120, 760), min(sz.Height-140, 475)
+			ui.Row().Style(s.Align(s.Center), s.Gap(14)).Children(func() {
+				w.navButton("fb-prev", -1, i > 0, len(files))
 				if video {
-					w.videoBox(f, path, picW, picH)
+					w.videoBox(path, picW, picH)
 				} else {
 					t := w.picture(path, fullPx)
-					box := ui.Box(c.Key("fb-pic")).Size(picW, picH).AlignItems(ui.Center).Justify(ui.Center)
+					box := ui.Box().Key("fb-pic").Style(s.Width(picW), s.Height(picH), s.Align(s.Center), s.Justify(s.Center))
 					box.Children(func() {
 						switch {
 						case t.bmp != nil:
-							ui.Image(c, t.bmp).Size(picW, picH).Fit(ui.Contain).Radius(10)
+							ui.Image(t.bmp).Fit(ui.Contain).Style(s.Width(picW), s.Height(picH), s.Radius(10))
 						case t.loading:
-							ui.Spinner(c).Size(20, 20).TextColor(white)
+							ui.Spinner().Style(s.Width(20), s.Height(20), s.TextColor(white))
 						default:
-							ui.Text(c, filepath.Base(path)).TextColor(white)
+							ui.Text(filepath.Base(path)).Style(s.TextColor(white))
 						}
 					})
 				}
-				w.navButton(c, "fb-next", 1, i < len(files)-1, len(files))
+				w.navButton("fb-next", 1, i < len(files)-1, len(files))
 			})
-			ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
+			ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
 				t := w.picture(path, thumbPx)
 				name := filepath.Base(path)
 				var caption string
@@ -146,80 +211,77 @@ func (w *Window) viewerLayer(f *frame) {
 				} else {
 					caption = w.tx(w.texts.ImageOf, "n", strconv.Itoa(i+1), "count", strconv.Itoa(len(w.f.Images)), "name", name, "size", humanBytes(t.size))
 				}
-				ui.Text(c, caption).FontSize(12.5).TextColor(ui.Hex("#eeeeee"))
-				if video && barButton(c, "fb-open-with", w.tx(w.texts.OpenWith)).Clicked() {
-					w.openFile(path)
+				ui.Text(caption).Style(s.FontSize(12.5), s.TextColor(s.Hex("#eeeeee")))
+				if video {
+					barButton("fb-open-with", w.tx(w.texts.OpenWith)).OnClick(func() {
+						w.openFile(path)
+					})
 				}
-				if barButton(c, "fb-viewer-remove", w.tx(w.texts.Remove)).Disabled(w.busy() || w.failed()).Clicked() {
-					w.removeFile(i)
+				idx := i
+				barButton("fb-viewer-remove", w.tx(w.texts.Remove)).Disabled(w.busy() || w.failed()).OnClick(func() {
+					w.removeFile(idx)
 					if len(w.files()) == 0 {
 						w.viewer = -1
+						w.video.stop()
+						w.invalidate()
 					}
-				}
-				x := ui.ButtonBase(c.Key("fb-viewer-close")).Padding(5, 10).Radius(7).Background(ui.RGBA(255, 255, 255, 0.14)).Label(w.tx(w.texts.Close))
-				x.Children(func() { cross(c, 12, 1.5, white) })
-				if x.Clicked() {
-					open = false
-				}
+				})
+				x := ui.ButtonBase().Key("fb-viewer-close").Style(s.Padding(5, 10), s.Radius(7), s.Background(s.RGBA(255, 255, 255, 0.14))).Label(w.tx(w.texts.Close))
+				x.Children(func() {
+					cross(12, 1.5, fixedColor(white))
+				})
+				x.OnClick(func() {
+					w.viewer = -1
+					w.video.stop()
+					w.invalidate()
+				})
 			})
 		})
 	})
-	// ← and → go through the attachments while the preview shows.
-	left := dlg.Shortcut(0, ui.KeyLeft) || c.Shortcut(0, ui.KeyLeft)
-	right := dlg.Shortcut(0, ui.KeyRight) || c.Shortcut(0, ui.KeyRight)
-	if left && w.viewer > 0 {
-		w.viewer--
-	}
-	if right && w.viewer >= 0 && w.viewer < len(w.files())-1 {
-		w.viewer++
-	}
-	if !open {
-		w.viewer = -1
-		w.video.stop()
-	}
 }
 
-func barButton(c *ui.Context, key, label string) ui.Element {
-	b := ui.ButtonBase(c.Key(key)).Padding(5, 10).Radius(7).Background(ui.RGBA(255, 255, 255, 0.14)).Label(label)
-	b.Children(func() { ui.Text(c, label).FontSize(12.5).TextColor(ui.Hex("#eeeeee")).NoWrap() })
+func barButton(key, label string) ui.Element {
+	b := ui.ButtonBase().Key(key).Style(s.Padding(5, 10), s.Radius(7), s.Background(s.RGBA(255, 255, 255, 0.14))).Label(label)
+	b.Children(func() { ui.Text(label).Style(s.FontSize(12.5), s.TextColor(s.Hex("#eeeeee")), s.NoWrap(true)) })
 	return b
 }
 
-func (w *Window) navButton(c *ui.Context, key string, dir int, enabled bool, n int) {
+func (w *Window) navButton(key string, dir int, enabled bool, n int) {
 	label := w.tx(w.texts.Next)
 	if dir < 0 {
 		label = w.tx(w.texts.Previous)
 	}
-	b := ui.ButtonBase(c.Key(key)).Size(36, 36).Radius(18).Background(ui.RGBA(255, 255, 255, 0.16)).Label(label).Shrink(0).Disabled(!enabled)
+	attrs := []s.Attr{s.Width(36), s.Height(36), s.Radius(18), s.Background(s.RGBA(255, 255, 255, 0.16)), s.NoShrink(true)}
 	if !enabled {
-		b.Opacity(0.3)
+		attrs = append(attrs, s.Opacity(0.3))
 	}
 	if n <= 1 {
-		b.Invisible()
+		attrs = append(attrs, s.Invisible(true))
 	}
-	b.Children(func() { chevron(c, 18, 2, float32(dir), ui.Hex("#ffffff")) })
-	if b.Clicked() {
+	b := ui.ButtonBase().Key(key).Style(attrs...).Label(label).Disabled(!enabled)
+	b.Children(func() { chevron(18, 2, float32(dir), fixedColor(s.Hex("#ffffff"))) })
+	b.OnClick(func() {
 		w.viewer += dir
-	}
+		w.invalidate()
+	})
 }
 
 // videoBox plays the video in the window's web view; without one (a
 // test, or WebKit refused) its first frame and Open in QuickTime Player.
-func (w *Window) videoBox(f *frame, path string, bw, bh float32) {
-	c := f.c
+func (w *Window) videoBox(path string, bw, bh float32) {
 	win := w.NativeWindow()
 	if win != nil {
 		w.video.load(win, path)
 	}
 	if w.video.wv != nil && w.video.path == path {
-		ui.WebView(c.Key("fb-video"), w.video.wv).Size(bw, bh).Radius(10)
+		ui.WebView(w.video.wv).Key("fb-video").Style(s.Width(bw), s.Height(bh), s.Radius(10))
 		return
 	}
 	t := w.picture(path, fullPx)
-	ui.Box(c.Key("fb-video")).Size(bw, bh).Radius(10).Background(ui.Hex("#000000")).Clip().AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+	ui.Box().Key("fb-video").Style(s.Width(bw), s.Height(bh), s.Radius(10), s.Background(s.Hex("#000000")), s.Overflow(s.Clip), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 		if t.bmp != nil {
-			ui.Image(c, t.bmp).Absolute().Left(0).Top(0).Size(bw, bh).Fit(ui.Contain)
+			ui.Image(t.bmp).Fit(ui.Contain).Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Width(bw), s.Height(bh))
 		}
-		playButton(c, 44)
+		playButton(44)
 	})
 }

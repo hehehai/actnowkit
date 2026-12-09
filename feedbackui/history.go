@@ -9,72 +9,113 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/hehehai/actnowkit/feedback"
 )
 
 // pageHead is the head of the second pages: Back, the title, an action.
-func (w *Window) pageHead(f *frame, title, sub string, back func(), action func()) {
-	c, p := f.c, f.p
-	topPad := float32(14)
-	if c.TitleBar().Height > 0 {
-		topPad = 4
-	}
-	ui.Row(c.Key("fb-page-head")).AlignItems(ui.Center).Gap(8).Padding(topPad, padX, 12, padX).Shrink(0).DragWindow().Children(func() {
-		b := ui.ButtonBase(c.Key("fb-back")).Size(26, 26).Radius(6).Label(w.tx(w.texts.Back)).Shrink(0)
-		b.Children(func() { chevron(c, 16, 1.8, -1, p.TextSecondary) })
-		if b.Clicked() {
-			back()
-		}
-		ui.Column(c).Grow(1).MinWidth(0).Gap(1).Children(func() {
-			ui.Text(c, title).FontSize(15).FontWeight(600).TextColor(p.Text).MaxLines(2).Role(ui.RoleHeading)
-			if sub != "" {
-				ui.Text(c, sub).FontSize(12).TextColor(p.TextMuted)
+func (w *Window) pageHead(f *frame, title, sub func() string, back func(), action func()) {
+	titleBar := ui.Current().TitleBar()
+	ui.Row().Key("fb-page-head").Style(
+		style.Align(style.Center), style.Gap(8),
+		style.Dynamic(func() style.Attr {
+			topPad := float32(14)
+			if titleBar.Get().Height > 0 {
+				topPad = 4
+			}
+			return style.Padding(topPad, padX, 12, padX)
+		}),
+		style.NoShrink(true),
+	).DragWindow().Children(func() {
+		b := ui.ButtonBase().Key("fb-back").Style(style.Width(26), style.Height(26), style.Radius(6), style.NoShrink(true)).Label(w.tx(w.texts.Back))
+		b.Children(func() {
+			chevron(16, 1.8, -1, f.paintColor(func(p *Palette) style.Color { return p.TextSecondary }))
+		})
+		b.OnClick(back)
+		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(1)).Children(func() {
+			ui.Text(title).Style(
+				style.FontSize(15), style.FontWeight(600),
+				style.TextColor(func() style.Color { return f.pal().Text }),
+				style.MaxLines(2),
+			).Role(ui.RoleHeading)
+			if sub != nil {
+				ui.Show(func() bool { return sub() != "" }, func() {
+					ui.Text(sub).Style(
+						style.FontSize(12),
+						style.TextColor(func() style.Color { return f.pal().TextMuted }),
+					)
+				})
 			}
 		})
 		if action != nil {
 			action()
 		}
 	})
-	ui.Box(c).Height(1).Background(p.Separator).Shrink(0)
+	ui.Box().Style(
+		style.Height(1),
+		style.Background(func() style.Color { return f.pal().Separator }),
+		style.NoShrink(true),
+	)
 }
 
 func (w *Window) historyPage(f *frame) {
-	c, p := f.c, f.p
 	if !w.refreshed {
 		w.Refresh()
 	}
-	w.pageHead(f, w.tx(w.texts.History), w.tx(w.texts.WindowSub), func() { w.page = pageForm }, func() {
-		if w.refreshing {
-			ui.Spinner(c).Size(14, 14)
-		} else if f.link("fb-refresh", w.tx(w.texts.Refresh), f.fs-1).Clicked() {
-			w.Refresh()
-		}
-	})
-	ui.Scroll(c.Key("fb-hist")).Grow(1).MinHeight(0).Children(func() {
-		ui.Column(c).Padding(8, padX, 16, padX).Gap(0).Children(func() {
-			if w.histErr != "" {
-				ui.Text(c.Key("fb-hist-err"), w.tx(w.texts.Unreachable, "error", w.histErr)).FontSize(f.fs-1.5).TextColor(p.Danger).
-					Margin(4, 0, 8, 0).Selectable()
-			}
-			w.pendingList(f)
-			if len(w.history) == 0 {
-				f.muted(w.tx(w.texts.NoHistory)).Margin(12, 0)
-				return
-			}
-			for i, e := range w.history {
-				if i > 0 {
-					ui.Box(c).Height(1).Background(p.Separator).Shrink(0)
+	w.pageHead(f,
+		func() string { return w.tx(w.texts.History) },
+		func() string { return w.tx(w.texts.WindowSub) },
+		func() {
+			w.page = pageForm
+			w.invalidate()
+		},
+		func() {
+			ui.Dynamic(func() {
+				w.rev.Get()
+				if w.refreshing {
+					ui.Spinner().Style(style.Width(14), style.Height(14))
+				} else {
+					f.link("fb-refresh", w.tx(w.texts.Refresh), f.fs-1).OnClick(func() {
+						w.Refresh()
+					})
 				}
-				w.historyRow(f, e)
-			}
+			})
+		},
+	)
+	ui.ScrollView().Key("fb-hist").Style(style.Grow(1), style.MinHeight(0)).Children(func() {
+		ui.Column().Style(style.Padding(8, padX, 16, padX), style.Gap(0)).Children(func() {
+			ui.Dynamic(func() {
+				w.rev.Get()
+				if w.histErr != "" {
+					ui.Text(w.tx(w.texts.Unreachable, "error", w.histErr)).Key("fb-hist-err").Style(
+						style.FontSize(f.fs-1.5),
+						style.TextColor(func() style.Color { return f.pal().Danger }),
+						style.Margin(4, 0, 8, 0),
+					).Selectable()
+				}
+				w.pendingList(f)
+				if len(w.history) == 0 {
+					f.muted(w.tx(w.texts.NoHistory)).Style(style.Margin(12, 0))
+					return
+				}
+				for i, e := range w.history {
+					if i > 0 {
+						ui.Box().Style(
+							style.Height(1),
+							style.Background(func() style.Color { return f.pal().Separator }),
+							style.NoShrink(true),
+						)
+					}
+					w.historyRow(f, e)
+				}
+			})
 		})
 	})
 }
 
 // pendingList is the outbox: the submissions not sent.
 func (w *Window) pendingList(f *frame) {
-	c, p := f.c, f.p
 	var list []feedback.Submission
 	for _, s := range w.st.Pending {
 		if w.st.Current != nil && s.LocalID == w.st.Current.LocalID && (w.st.Phase == feedback.Preparing || w.st.Phase == feedback.Sending) {
@@ -85,52 +126,67 @@ func (w *Window) pendingList(f *frame) {
 	if len(list) == 0 {
 		return
 	}
-	f.label(w.tx(w.texts.Pending)).FontWeight(600).Margin(6, 0, 4, 0)
+	f.label(w.tx(w.texts.Pending)).Style(style.Margin(4, 0, 6, 0))
 	for _, s := range list {
 		id := s.LocalID
-		ui.Row(c.Key("pending:"+id)).AlignItems(ui.Center).Gap(8).Padding(8, 0).Children(func() {
-			ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-				ui.Text(c, w.tx(w.kindText(s.Kind))+": "+feedback.Summary(s.Body, 60)).FontSize(f.fs).TextColor(p.Text).MaxLines(1)
+		ui.Row().Key("pend:"+id).Style(style.Align(style.Center), style.Gap(8), style.Padding(8, 0)).Children(func() {
+			ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
+				ui.Text(w.tx(w.kindText(s.Kind))+": "+feedback.Summary(s.Body, 60)).Style(
+					style.FontSize(f.fs),
+					style.TextColor(func() style.Color { return f.pal().Text }),
+					style.MaxLines(1),
+				)
 				note := s.CreatedAt.Local().Format("2006-01-02 15:04")
 				if s.LastError != "" {
 					note += " · " + s.LastError
 				}
-				f.muted(note).MaxLines(2)
+				f.muted(note).Style(style.MaxLines(2))
 			})
-			if f.button("retry", w.tx(w.texts.Retry)).Disabled(w.busy()).Clicked() {
+			f.button("retry", w.tx(w.texts.Retry)).Disabled(w.busy()).OnClick(func() {
 				w.retryPending(id)
-			}
-			if f.button("discard", w.tx(w.texts.Discard)).Disabled(w.busy()).Clicked() {
+			})
+			f.button("discard", w.tx(w.texts.Discard)).Disabled(w.busy()).OnClick(func() {
 				w.discardPending(id)
-			}
+			})
 		})
 	}
-	ui.Box(c).Height(1).Background(p.Separator).Margin(4, 0, 8, 0).Shrink(0)
+	ui.Box().Style(
+		style.Height(1),
+		style.Background(func() style.Color { return f.pal().Separator }),
+		style.Margin(4, 0, 8, 0),
+		style.NoShrink(true),
+	)
 }
 
 // historyRow is one feedback: a dot when a reply is not read.
 func (w *Window) historyRow(f *frame, e feedback.HistoryEntry) {
-	c, p := f.c, f.p
-	b := ui.ButtonBase(c.Key("hist:"+e.ID)).Justify(ui.Start).AlignItems(ui.Center).Gap(10).Padding(10, 0).Label(e.Number + " " + e.Summary)
+	entry := e
+	b := ui.ButtonBase().Key("hist:"+entry.ID).Style(
+		style.Justify(style.Start), style.Align(style.Center), style.Gap(10), style.Padding(10, 0),
+	).Label(entry.Number + " " + entry.Summary)
 	b.Children(func() {
-		ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-				if e.Unread() {
-					dot(c, 7, p.Accent).Tooltip(w.tx(w.texts.NewReply))
+		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
+			ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
+				if entry.Unread() {
+					dot(7, func() style.Color { return f.pal().Accent }).Tooltip(w.tx(w.texts.NewReply))
 				}
-				ui.Text(c, e.Summary).FontSize(f.fs).TextColor(p.Text).MaxLines(1).Grow(1).MinWidth(0)
+				ui.Text(entry.Summary).Style(
+					style.FontSize(f.fs),
+					style.TextColor(func() style.Color { return f.pal().Text }),
+					style.MaxLines(1), style.Grow(1), style.MinWidth(0),
+				)
 			})
-			parts := []string{e.Number, w.tx(w.statusText(e.Status)), w.tx(w.kindText(e.Kind)), e.CreatedAt.Local().Format("2006-01-02")}
-			if e.Unread() {
+			parts := []string{entry.Number, w.tx(w.statusText(entry.Status)), w.tx(w.kindText(entry.Kind)), entry.CreatedAt.Local().Format("2006-01-02")}
+			if entry.Unread() {
 				parts = append([]string{w.tx(w.texts.NewReply)}, parts...)
 			}
 			f.muted(strings.Join(nonEmpty(parts...), " · "))
 		})
-		chevron(c, 14, 1.5, 1, p.TextMuted)
+		chevron(14, 1.5, 1, f.paintColor(func(p *Palette) style.Color { return p.TextMuted }))
 	})
-	if b.Clicked() {
-		w.openThread(e.ID)
-	}
+	b.OnClick(func() {
+		w.openThread(entry.ID)
+	})
 }
 
 func nonEmpty(xs ...string) []string {
@@ -143,10 +199,8 @@ func nonEmpty(xs ...string) []string {
 	return out
 }
 
-// threadPage is a feedback with its messages and the reply field.
-func (w *Window) threadPage(f *frame) {
-	c, p := f.c, f.p
-	title, sub, web := w.tx(w.texts.History), "", ""
+func (w *Window) threadMeta() (title, sub, web string) {
+	title = w.tx(w.texts.History)
 	for _, e := range w.history {
 		if e.ID == w.threadID {
 			title, sub, web = e.Summary, strings.Join(nonEmpty(e.Number, w.tx(w.statusText(e.Status))), " · "), e.WebURL
@@ -155,68 +209,142 @@ func (w *Window) threadPage(f *frame) {
 	if w.thread != nil && w.thread.Item.WebURL != "" {
 		web = w.thread.Item.WebURL
 	}
-	w.pageHead(f, title, sub, func() { w.page = pageHistory; w.threadID = "" }, nil)
-	ui.Scroll(c.Key("fb-thread")).Grow(1).MinHeight(0).Children(func() {
-		ui.Column(c).Padding(12, padX, 12, padX).Gap(10).Children(func() {
-			switch {
-			case w.loading:
-				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					ui.Spinner(c).Size(14, 14)
-					f.muted(w.tx(w.texts.Loading))
-				})
-			case w.thread != nil:
-				th := w.thread
-				w.message(f, "msg-body", w.tx(w.texts.You), th.Item.CreatedAt, th.Body, false)
-				for _, m := range th.Messages {
-					who := w.tx(w.texts.You)
-					if m.Author == "support" {
-						who = w.tx(w.texts.Support)
+	return title, sub, web
+}
+
+// threadPage is a feedback with its messages and the reply field.
+func (w *Window) threadPage(f *frame) {
+	w.pageHead(f,
+		func() string {
+			w.rev.Get()
+			title, _, _ := w.threadMeta()
+			return title
+		},
+		func() string {
+			w.rev.Get()
+			_, sub, _ := w.threadMeta()
+			return sub
+		},
+		func() {
+			w.page, w.threadID = pageHistory, ""
+			w.invalidate()
+		},
+		nil,
+	)
+	ui.ScrollView().Key("fb-thread").Style(style.Grow(1), style.MinHeight(0)).Children(func() {
+		ui.Column().Style(style.Padding(12, padX, 12, padX), style.Gap(10)).Children(func() {
+			ui.Dynamic(func() {
+				w.rev.Get()
+				switch {
+				case w.loading:
+					ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+						ui.Spinner().Style(style.Width(14), style.Height(14))
+						f.muted(w.tx(w.texts.Loading))
+					})
+				case w.thread != nil:
+					th := w.thread
+					w.message(f, "msg-body", w.tx(w.texts.You), th.Item.CreatedAt, th.Body, false)
+					for _, m := range th.Messages {
+						who := w.tx(w.texts.You)
+						if m.Author == "support" {
+							who = w.tx(w.texts.Support)
+						}
+						w.message(f, "msg-"+m.ID, who, m.CreatedAt, m.Body, m.Author == "support")
 					}
-					w.message(f, "msg-"+m.ID, who, m.CreatedAt, m.Body, m.Author == "support")
-				}
-				if len(th.Attachments) > 0 {
-					names := make([]string, len(th.Attachments))
-					for i, a := range th.Attachments {
-						names[i] = a.Name
+					if len(th.Attachments) > 0 {
+						names := make([]string, len(th.Attachments))
+						for i, a := range th.Attachments {
+							names[i] = a.Name
+						}
+						f.muted(w.tx(w.texts.Attachments) + ": " + strings.Join(names, ", "))
 					}
-					f.muted(w.tx(w.texts.Attachments) + ": " + strings.Join(names, ", "))
 				}
-			}
-			if w.threadErr != "" {
-				ui.Text(c.Key("fb-thread-err"), w.tx(w.texts.Unreachable, "error", w.threadErr)).FontSize(f.fs - 1.5).TextColor(p.Danger).Selectable()
-			}
+				if w.threadErr != "" {
+					ui.Text(w.tx(w.texts.Unreachable, "error", w.threadErr)).Key("fb-thread-err").Style(
+						style.FontSize(f.fs-1.5),
+						style.TextColor(func() style.Color { return f.pal().Danger }),
+					).Selectable()
+				}
+			})
 		})
 	})
-	ui.Box(c).Height(1).Background(p.Separator).Shrink(0)
-	ui.Column(c.Key("fb-reply")).Padding(12, padX).Gap(8).Background(p.Raised).Shrink(0).Children(func() {
-		if w.thread != nil {
-			ui.TextArea(c.Key("fb-reply-in"), &w.replyText).Height(64).Placeholder(w.tx(w.texts.YourReply)).Label(w.tx(w.texts.YourReply)).
-				Background(p.Background).Border(1, p.Border).Radius(f.r+1).Padding(8, 10).FontSize(f.fs).Disabled(w.replying)
-		}
-		ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-			if web != "" && f.link("fb-thread-web", w.tx(w.texts.ViewOnWeb), f.fs-1).Clicked() {
-				w.openURL(web)
-			}
-			ui.Box(c).Grow(1)
-			if w.thread != nil && f.primary("fb-reply-send", w.tx(w.texts.Reply), w.replying || strings.TrimSpace(w.replyText) == "").Clicked() {
-				w.sendReply()
-			}
+	ui.Box().Style(
+		style.Height(1),
+		style.Background(func() style.Color { return f.pal().Separator }),
+		style.NoShrink(true),
+	)
+	ui.Column().Key("fb-reply").Style(
+		style.Padding(12, padX), style.Gap(8),
+		style.Background(func() style.Color { return f.pal().Raised }),
+		style.NoShrink(true),
+	).Children(func() {
+		ui.Show(func() bool {
+			w.rev.Get()
+			return w.thread != nil
+		}, func() {
+			ui.TextArea(w.replySig).Placeholder(w.tx(w.texts.YourReply)).Key("fb-reply-in").Style(
+				style.Height(64),
+				style.Background(func() style.Color { return f.pal().Background }),
+				style.BorderWidth(1),
+				style.BorderColor(func() style.Color { return f.pal().Border }),
+				style.Radius(f.r+1), style.Padding(8, 10), style.FontSize(f.fs),
+			).Label(w.tx(w.texts.YourReply)).Disabled(func() bool {
+				w.rev.Get()
+				return w.replying
+			})
+		})
+		ui.Row().Style(style.Align(style.Center), style.Gap(8)).Children(func() {
+			ui.Dynamic(func() {
+				w.rev.Get()
+				_, _, web := w.threadMeta()
+				if web != "" {
+					u := web
+					f.link("fb-thread-web", w.tx(w.texts.ViewOnWeb), f.fs-1).OnClick(func() {
+						w.openURL(u)
+					})
+				}
+			})
+			ui.Box().Style(style.Grow(1))
+			ui.Show(func() bool {
+				w.rev.Get()
+				return w.thread != nil
+			}, func() {
+				f.primary("fb-reply-send", w.tx(w.texts.Reply), func() bool {
+					w.rev.Get()
+					return w.replying || strings.TrimSpace(w.replySig.Get()) == ""
+				}).OnClick(func() {
+					w.sendReply()
+				})
+			})
 		})
 	})
 }
 
 func (w *Window) message(f *frame, key, who string, at time.Time, body string, support bool) {
-	c, p := f.c, f.p
-	bg := p.Raised
-	if support {
-		bg = ui.RGBA(p.Accent.R, p.Accent.G, p.Accent.B, 0.1)
-	}
-	ui.Column(c.Key(key)).Gap(4).Padding(10, 12).Radius(f.r+3).Background(bg).Border(1, p.Separator).Children(func() {
-		ui.Row(c).Gap(8).Children(func() {
-			ui.Text(c, who).FontWeight(600).FontSize(f.fs - 1).TextColor(p.Text)
+	ui.Column().Key(key).Style(
+		style.Gap(4), style.Padding(10, 12), style.Radius(f.r+3),
+		style.Background(func() style.Color {
+			p := f.pal()
+			if support {
+				return style.RGBA(p.Accent.R, p.Accent.G, p.Accent.B, 0.1)
+			}
+			return p.Raised
+		}),
+		style.BorderWidth(1),
+		style.BorderColor(func() style.Color { return f.pal().Separator }),
+	).Children(func() {
+		ui.Row().Style(style.Gap(8)).Children(func() {
+			ui.Text(who).Style(
+				style.FontSize(f.fs-1), style.FontWeight(600),
+				style.TextColor(func() style.Color { return f.pal().Text }),
+			)
+			ui.Box().Style(style.Grow(1))
 			f.muted(at.Local().Format("2006-01-02 15:04"))
 		})
-		ui.Text(c, body).FontSize(f.fs).TextColor(p.Text).Selectable()
+		ui.Text(body).Style(
+			style.FontSize(f.fs),
+			style.TextColor(func() style.Color { return f.pal().Text }),
+		).Selectable()
 	})
 }
 
@@ -224,45 +352,59 @@ func (w *Window) message(f *frame, key, who string, at time.Time, body string, s
 // this Mac's feedback (a dot on those with a reply not read; a click
 // opens it in the window), Your feedback (n), and the button opening the
 // window. It draws in the app's window, in its colors (Theme).
-func (w *Window) HistoryPanel(c *ui.Context) ui.Element {
-	f := w.frame(c)
-	p := f.p
+func (w *Window) HistoryPanel() ui.Element {
+	f := w.frame()
 	if !w.refreshed && w.m != nil {
 		w.Refresh()
 	}
-	col := ui.Column(c.Key("fb-panel")).Gap(0)
+	col := ui.Column().Key("fb-panel").Style(style.Gap(0))
 	col.Children(func() {
-		for i, e := range w.history {
-			if i >= 5 {
-				break
-			}
-			if i > 0 {
-				ui.Box(c).Height(1).Background(p.Separator).Shrink(0)
-			}
-			e := e
-			b := ui.ButtonBase(c.Key("panel:"+e.ID)).Justify(ui.Start).AlignItems(ui.Center).Gap(8).Padding(8, 0).Label(e.Number + " " + e.Summary)
-			b.Children(func() {
-				if e.Unread() {
-					dot(c, 7, p.Accent).Tooltip(w.tx(w.texts.NewReply))
+		ui.Dynamic(func() {
+			w.rev.Get()
+			for i, e := range w.history {
+				if i >= 5 {
+					break
 				}
-				ui.Text(c, e.Summary).FontSize(f.fs).TextColor(p.Text).MaxLines(1).Grow(1).MinWidth(0)
-				f.muted(strings.Join(nonEmpty(e.Number, w.tx(w.statusText(e.Status))), " · ")).Shrink(0)
-				chevron(c, 12, 1.4, 1, p.TextMuted)
+				if i > 0 {
+					ui.Box().Style(
+						style.Height(1),
+						style.Background(func() style.Color { return f.pal().Separator }),
+						style.NoShrink(true),
+					)
+				}
+				entry := e
+				b := ui.ButtonBase().Key("panel:"+entry.ID).Style(
+					style.Justify(style.Start), style.Align(style.Center), style.Gap(8), style.Padding(8, 0),
+				).Label(entry.Number + " " + entry.Summary)
+				b.Children(func() {
+					if entry.Unread() {
+						dot(7, func() style.Color { return f.pal().Accent }).Tooltip(w.tx(w.texts.NewReply))
+					}
+					ui.Text(entry.Summary).Style(
+						style.FontSize(f.fs),
+						style.TextColor(func() style.Color { return f.pal().Text }),
+						style.MaxLines(1), style.Grow(1), style.MinWidth(0),
+					)
+					f.muted(strings.Join(nonEmpty(entry.Number, w.tx(w.statusText(entry.Status))), " · ")).Style(style.NoShrink(true))
+					chevron(12, 1.4, 1, f.paintColor(func(p *Palette) style.Color { return p.TextMuted }))
+				})
+				b.OnClick(func() {
+					w.OpenThread(entry.ID)
+				})
+			}
+			if len(w.history) == 0 {
+				f.muted(w.tx(w.texts.NoHistory)).Style(style.Margin(4, 0))
+			}
+			ui.Row().Style(style.Align(style.Center), style.Gap(10), style.Margin(10, 0, 0, 0)).Children(func() {
+				f.button("fb-panel-open", w.tx(w.texts.OpenWindow)).OnClick(func() {
+					w.Open(feedback.Prefill{})
+				})
+				if len(w.history) > 0 {
+					f.link("fb-panel-history", w.tx(w.texts.HistoryCount, "count", strconv.Itoa(len(w.history))), f.fs-1).OnClick(func() {
+						w.OpenHistory()
+					})
+				}
 			})
-			if b.Clicked() {
-				w.OpenThread(e.ID)
-			}
-		}
-		if len(w.history) == 0 {
-			f.muted(w.tx(w.texts.NoHistory)).Margin(4, 0)
-		}
-		ui.Row(c).AlignItems(ui.Center).Gap(10).Margin(10, 0, 0, 0).Children(func() {
-			if f.button("fb-panel-open", w.tx(w.texts.OpenWindow)).Clicked() {
-				w.Open(feedback.Prefill{})
-			}
-			if len(w.history) > 0 && f.link("fb-panel-history", w.tx(w.texts.HistoryCount, "count", strconv.Itoa(len(w.history))), f.fs-1).Clicked() {
-				w.OpenHistory()
-			}
 		})
 	})
 	return col
@@ -272,8 +414,8 @@ func (w *Window) HistoryPanel(c *ui.Context) ui.Element {
 // error it shows: a click opens the window with the report (a problem,
 // its context card, the report included). rep is from Manager.Capture;
 // nil opens the window as Send Feedback does.
-func ReportLink(c *ui.Context, w *Window, rep *feedback.Report) ui.Element {
-	return reportLink(c, w, func() { w.Open(feedback.Prefill{Kind: feedback.KindBug, Report: rep}) })
+func ReportLink(w *Window, rep *feedback.Report) ui.Element {
+	return reportLink(w, func() { w.Open(feedback.Prefill{Kind: feedback.KindBug, Report: rep}) })
 }
 
 // ReportLinkFunc is ReportLink that captures the report only when the link
@@ -281,8 +423,8 @@ func ReportLink(c *ui.Context, w *Window, rep *feedback.Report) ui.Element {
 // many failures draws its links without reading the log or writing a
 // report for each. capture runs once per click; a nil report opens the
 // window without one.
-func ReportLinkFunc(c *ui.Context, w *Window, capture func() *feedback.Report) ui.Element {
-	return reportLink(c, w, func() {
+func ReportLinkFunc(w *Window, capture func() *feedback.Report) ui.Element {
+	return reportLink(w, func() {
 		w.async(func() {
 			rep := capture()
 			w.post(func() { w.Open(feedback.Prefill{Kind: feedback.KindBug, Report: rep}) })
@@ -290,15 +432,17 @@ func ReportLinkFunc(c *ui.Context, w *Window, capture func() *feedback.Report) u
 	})
 }
 
-func reportLink(c *ui.Context, w *Window, open func()) ui.Element {
-	f := w.frame(c)
+func reportLink(w *Window, open func()) ui.Element {
+	f := w.frame()
 	label := w.tx(w.texts.ReportLink)
-	b := ui.ButtonBase(c).Padding(0).Role(ui.RoleLink).Label(label).Shrink(0)
+	b := ui.ButtonBase().Style(style.Padding(0), style.NoShrink(true)).Role(ui.RoleLink).Label(label)
 	b.Children(func() {
-		ui.Text(c, label).FontSize(f.fs - 1).TextColor(f.p.Accent).NoWrap()
+		ui.Text(label).Style(
+			style.FontSize(f.fs-1),
+			style.TextColor(func() style.Color { return f.pal().Accent }),
+			style.NoWrap(true),
+		)
 	})
-	if b.Clicked() {
-		open()
-	}
+	b.OnClick(open)
 	return b
 }
