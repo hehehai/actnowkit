@@ -7,10 +7,7 @@ require (
 	github.com/hehehai/actnowkit v0.23.5
 )
 
-replace (
-	github.com/egoist/mygo => /home/guanwei/helper/.pi-worktrees/mygo/v1-port
-	github.com/hehehai/actnowkit => ..
-)
+replace github.com/egoist/mygo => github.com/hehehai/mygo v1.0.0-beta.9-actnow.1
 
 require (
 	github.com/ebitengine/purego v0.11.1 // indirect
