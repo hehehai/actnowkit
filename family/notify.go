@@ -12,6 +12,7 @@ const (
 	TopicRuntime     = "runtime"     // runtime/*.json written
 	TopicMemory      = "memory"      // asks other apps to unload idle models (spec §11.1)
 	TopicAccount     = "account"     // account/ written (spec §12)
+	TopicNotch       = "notch"       // notch/ written: which app's notch panel opens (package notchshare)
 )
 
 // NotifyPrefix starts every family notification name.
