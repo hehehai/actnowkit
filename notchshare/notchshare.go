@@ -101,9 +101,9 @@ func (s Switch) MarshalJSON() ([]byte, error) {
 }
 
 // Paths.
-func appsDir(d family.Dir) string             { return filepath.Join(d.Root, "notch", "apps") }
+func appsDir(d family.Dir) string               { return filepath.Join(d.Root, "notch", "apps") }
 func memberFile(d family.Dir, id string) string { return filepath.Join(appsDir(d), id+".json") }
-func switchFile(d family.Dir) string          { return filepath.Join(d.Root, "notch", "switch.json") }
+func switchFile(d family.Dir) string            { return filepath.Join(d.Root, "notch", "switch.json") }
 
 // Self is the app joining.
 type Self struct {
