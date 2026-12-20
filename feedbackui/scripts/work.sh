@@ -21,7 +21,5 @@ use (
 
 replace github.com/egoist/mygo => $mygo
 
-// the actnowkit next to it, whatever version go.mod asks (not tagged yet)
-replace github.com/hehehai/actnowkit v0.22.0 => ../
 WORK
 echo "go.work: MyGo from $mygo"

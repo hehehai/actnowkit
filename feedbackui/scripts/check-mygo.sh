@@ -36,7 +36,6 @@ use (
 
 replace github.com/egoist/mygo => $mygo
 
-replace github.com/hehehai/actnowkit v0.22.0 => $kit
 WORK
 	log="$tmp/$app.log"
 	status=ok

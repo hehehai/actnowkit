@@ -10,6 +10,3 @@ use (
 )
 
 replace github.com/egoist/mygo => ../../Dicta/third_party/mygo
-
-// the actnowkit next to it, whatever version go.mod asks (not tagged yet)
-replace github.com/hehehai/actnowkit v0.22.0 => ../

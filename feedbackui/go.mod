@@ -4,10 +4,10 @@ go 1.27.3
 
 require (
 	github.com/egoist/mygo v1.0.0-beta.9
-	github.com/hehehai/actnowkit v0.23.5
+	github.com/hehehai/actnowkit v0.26.0
 )
 
-replace github.com/egoist/mygo => github.com/hehehai/mygo v1.0.0-beta.9-actnow.1
+replace github.com/egoist/mygo => github.com/hehehai/mygo v1.0.0-beta.9-actnow.7
 
 require (
 	github.com/ebitengine/purego v0.11.1 // indirect
