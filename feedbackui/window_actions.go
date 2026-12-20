@@ -3,6 +3,7 @@ package feedbackui
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -352,10 +353,11 @@ func (w *Window) files() []string {
 
 // removeFile drops the i-th of files().
 func (w *Window) removeFile(i int) {
-	if fs := w.files(); i >= 0 && i < len(fs) {
-		delete(w.thumbs, fs[i])
-		delete(w.full, fs[i])
+	fs := w.files()
+	if i < 0 || i >= len(fs) {
+		return
 	}
+	path := fs[i]
 	if i < len(w.f.Images) {
 		w.f.Images = append(w.f.Images[:i:i], w.f.Images[i+1:]...)
 	} else if i == len(w.f.Images) {
@@ -363,8 +365,15 @@ func (w *Window) removeFile(i int) {
 		w.video.stop()
 	}
 	w.fileErr = ""
-	if w.viewer >= len(w.files()) {
-		w.viewer = len(w.files()) - 1
+	remaining := w.files()
+	// More than one attachment may use the same path. Retained thumbnails
+	// and previews continue using that cache entry until the last one goes.
+	if !slices.Contains(remaining, path) {
+		delete(w.thumbs, path)
+		delete(w.full, path)
+	}
+	if w.viewer >= len(remaining) {
+		w.viewer = len(remaining) - 1
 	}
 	w.invalidate()
 }

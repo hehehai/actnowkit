@@ -130,15 +130,31 @@ func (w *Window) liveText(text family.Text) func() string {
 	}
 }
 
-// Custom button factories take a string, not a binding. Remake only the
-// affected button if its rendered label actually changes.
+// Default buttons are retained until their label changes. Give a custom
+// factory its own small refresh scope so Invalidate still lets it reflect
+// changes to app state as it did before the footer became retained.
 func (w *Window) footerButton(f *frame, key string, text family.Text, primary bool, disabled func() bool, click func()) {
-	ui.DynamicOn(w.liveText(text), func(label string) {
+	draw := func(label string) {
 		if primary {
 			f.primary(key, label, disabled).OnClick(click)
 		} else {
 			f.button(key, label).OnClick(click)
 		}
+	}
+	hasFactory := func() bool {
+		w.rev.Get()
+		if primary {
+			return f.th.PrimaryButton != nil
+		}
+		return f.th.Button != nil
+	}
+	ui.Show(hasFactory, func() {
+		ui.Dynamic(func() {
+			w.rev.Get()
+			draw(w.tx(text))
+		})
+	}, func() {
+		ui.DynamicOn(w.liveText(text), draw)
 	})
 }
 
