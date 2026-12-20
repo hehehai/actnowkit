@@ -76,17 +76,21 @@ and secondary buttons, the segmented control and the switch). Its words:
 `Options.Texts` (a copy of `DefaultTexts()` with some changed) and
 `Options.T`.
 
+For shared design tokens, set `Theme.Light` and `Theme.Dark` with
+`PaletteFromTokens(&light)` and `PaletteFromTokens(&dark)`. This is opt-in;
+existing palettes, `FromMyGo`, and default behavior are unchanged.
+
 ## Building
 
-The module requires the actnowkit next to it (`v0.22.0`) and MyGo
-`v0.5.5`, which every app replaces with its `third_party/mygo`. Here:
+This module uses `actnowkit v0.26.0` and MyGo `v1.0.0-beta.9` replaced
+with `github.com/hehehai/mygo v1.0.0-beta.9-actnow.7`. To consume it,
+put the same MyGo `replace` in the app's `go.mod`; Go does not inherit
+replacements from dependencies.
 
 ```sh
-scripts/work.sh ../../Dicta/third_party/mygo   # writes go.work (not committed)
 go test ./...
-FBUI_SHOTS=/tmp/shots FBUI_ART=<design>/src go test -run TestShots   # the snapshots
-scripts/check-mygo.sh --test ~/helper          # every app's MyGo, macOS and the host
+FBUI_SHOTS=/tmp/shots FBUI_ART=<design>/src go test -run TestShots
 ```
 
-The app's go.mod: `require github.com/hehehai/actnowkit/feedbackui v0.22.0`
-(tag `feedbackui/v0.22.0`) beside `github.com/hehehai/actnowkit v0.22.0`.
+For local development against an uncommitted fork, `scripts/work.sh`
+can create an untracked `go.work` pointing to that checkout.

@@ -3,6 +3,7 @@ package feedbackui
 import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/hehehai/actnowkit/theme"
 )
 
 // Palette is the colors of the window, light or dark. The names follow
@@ -47,6 +48,31 @@ func DarkPalette() *Palette {
 		TextSecondary: style.Hex("#d0d0d0"), Text: style.Hex("#f2f2f2"), SegmentOn: style.Hex("#353535"),
 		Accent: style.Hex("#2bb3a3"), AccentText: style.Hex("#06201c"), Danger: style.Hex("#ff6b61"), DangerBG: style.Hex("#33201f"),
 		PrimaryFill: style.Hex("#f2f2f2"), PrimaryText: style.Hex("#151515"), Shadow: style.RGBA(0, 0, 0, 0.4),
+	}
+}
+
+// PaletteFromTokens maps a shared theme palette to feedback UI. Pass the
+// light and dark results to Theme.Light and Theme.Dark. A nil tok returns
+// LightPalette. The returned palette does not alias tok.
+func PaletteFromTokens(tok *theme.Tokens) *Palette {
+	if tok == nil {
+		return LightPalette()
+	}
+	color := func(c theme.Color) style.Color {
+		return style.RGBA(c.R, c.G, c.B, float32(c.A)/255)
+	}
+	g := tok.G
+	segment, shadow := tok.Bg, theme.Black.Alpha(.12)
+	if theme.RelativeLuminance(tok.Bg) < theme.RelativeLuminance(tok.Text) {
+		segment, shadow = g[4], theme.Black.Alpha(.4)
+	}
+	return &Palette{
+		Background: color(tok.Bg), Raised: color(tok.Subtle), Track: color(g[2]), Separator: color(tok.Line),
+		Border: color(g[4]), BorderStrong: color(g[5]), Placeholder: color(tok.Text3), TextMuted: color(tok.Text2),
+		TextSecondary: color(g[8]), Text: color(tok.Text), SegmentOn: color(segment),
+		Accent: color(tok.AccentFill), AccentText: color(tok.OnAccent),
+		Danger: color(tok.Danger), DangerBG: color(tok.Danger.Alpha(.10).Over(tok.Bg)),
+		PrimaryFill: color(tok.Ink), PrimaryText: color(tok.OnInk), Shadow: color(shadow),
 	}
 }
 
