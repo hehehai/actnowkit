@@ -3,11 +3,11 @@ package feedbackui
 import (
 	"errors"
 	"fmt"
-	"strconv"
 	"strings"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/hehehai/actnowkit/family"
 	"github.com/hehehai/actnowkit/feedback"
 )
 
@@ -81,112 +81,140 @@ func (w *Window) footer(f *frame) {
 		style.Background(func() style.Color { return f.pal().Raised }),
 		style.NoShrink(true),
 	).Children(func() {
-		ui.Dynamic(func() {
+		busy := ui.NewMemo(func() bool {
 			w.rev.Get()
-			left := ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(3))
-			switch {
-			case w.busy():
-				left.Children(func() { w.progress(f) })
-				f.button("fb-cancel", w.tx(w.texts.Cancel)).OnClick(func() {
-					w.cancelSend()
-				})
-				f.primary("fb-send", w.tx(w.texts.Send), func() bool { return true })
-			case w.failed():
-				left.Children(func() {
-					ui.Text(w.failText()).Key("fb-failed").Style(
+			return w.busy()
+		})
+		failed := ui.NewMemo(func() bool {
+			w.rev.Get()
+			return !busy.Get() && w.failed()
+		})
+		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(3)).Children(func() {
+			ui.Show(busy, func() { w.progress(f) }, func() {
+				ui.Show(failed, func() {
+					ui.Text(func() string {
+						w.rev.Get()
+						return w.failText()
+					}).Key("fb-failed").Style(
 						style.FontSize(f.fs-1.5),
 						style.TextColor(func() style.Color { return f.pal().Danger }),
 					).Selectable()
-				})
-				f.button("fb-discard", w.tx(w.texts.Discard)).OnClick(func() {
-					w.discard()
-				})
-				f.primary("fb-retry", w.tx(w.texts.Retry), nil).OnClick(func() {
-					w.retry()
-				})
-			default:
-				left.Children(func() {
-					if w.prepErr != "" {
-						ui.Text(w.tx(w.texts.SendFailed, "error", w.prepErr)).Key("fb-prep-err").Style(
-							style.FontSize(f.fs-1.5),
-							style.TextColor(func() style.Color { return f.pal().Danger }),
-						).Selectable()
-					}
-					ui.Text(w.tx(w.texts.Privacy)).Key("fb-privacy-line").Style(
-						style.FontSize(f.fs-1.5),
-						style.TextColor(func() style.Color { return f.pal().TextMuted }),
-					)
-					ui.Row().Style(style.Align(style.Center), style.Gap(6)).Children(func() {
-						// A link people can tab to (a focusable button), not a span.
-						if w.opt.PrivacyURL != "" {
-							f.link("fb-privacy", w.tx(w.texts.PrivacyLink), f.fs-1.5).OnClick(func() {
-								w.openURL(w.opt.PrivacyURL)
-							})
-						}
-						if w.m == nil {
-							return
-						}
-						if w.opt.PrivacyURL != "" {
-							ui.Text("·").Style(
-								style.FontSize(f.fs-1.5),
-								style.TextColor(func() style.Color { return f.pal().TextMuted }),
-							)
-						}
-						n := len(w.history)
-						f.link("fb-history", w.tx(w.texts.HistoryCount, "count", strconv.Itoa(n)), f.fs-1).OnClick(func() {
-							w.OpenHistory()
-						})
-						if w.Unread() > 0 {
-							dot(7, func() style.Color { return f.pal().Accent }).Tooltip(w.tx(w.texts.NewReply))
-						}
-					})
-				})
-				f.button("fb-cancel", w.tx(w.texts.Cancel)).OnClick(func() {
-					w.f, w.tried, w.problems, w.fileErr, w.prepErr = form{Diagnostics: true, Email: w.f.Email}, false, nil, "", ""
-					w.dropMedia()
-					w.invalidate()
-					w.Close()
-				})
-				f.primary("fb-send", w.tx(w.texts.Send), func() bool {
-					return strings.TrimSpace(w.bodySig.Get()) == "" || w.m == nil
-				}).OnClick(func() {
-					w.send()
-				})
-			}
+				}, func() { w.footerDraft(f) })
+			})
+		})
+		ui.Show(failed, func() {
+			w.footerButton(f, "fb-discard", w.texts.Discard, false, nil, w.discard)
+			w.footerButton(f, "fb-retry", w.texts.Retry, true, nil, w.retry)
+		}, func() {
+			w.footerButton(f, "fb-cancel", w.texts.Cancel, false, nil, func() {
+				if w.busy() {
+					w.cancelSend()
+					return
+				}
+				w.f, w.tried, w.problems, w.fileErr, w.prepErr = form{Diagnostics: true, Email: w.f.Email}, false, nil, "", ""
+				w.dropMedia()
+				w.invalidate()
+				w.Close()
+			})
+			w.footerButton(f, "fb-send", w.texts.Send, true, func() bool {
+				return busy.Get() || strings.TrimSpace(w.bodySig.Get()) == "" || w.m == nil
+			}, w.send)
 		})
 	})
 }
 
-// progress is the sending's line and bar.
+func (w *Window) liveText(text family.Text) func() string {
+	return func() string {
+		w.rev.Get()
+		return w.tx(text)
+	}
+}
+
+// Custom button factories take a string, not a binding. Remake only the
+// affected button if its rendered label actually changes.
+func (w *Window) footerButton(f *frame, key string, text family.Text, primary bool, disabled func() bool, click func()) {
+	ui.DynamicOn(w.liveText(text), func(label string) {
+		if primary {
+			f.primary(key, label, disabled).OnClick(click)
+		} else {
+			f.button(key, label).OnClick(click)
+		}
+	})
+}
+
+func (w *Window) footerDraft(f *frame) {
+	ui.Text(func() string {
+		w.rev.Get()
+		return w.tx(w.texts.SendFailed, "error", w.prepErr)
+	}).Key("fb-prep-err").Style(
+		style.FontSize(f.fs-1.5),
+		style.TextColor(func() style.Color { return f.pal().Danger }),
+	).Selectable().Hidden(func() bool {
+		w.rev.Get()
+		return w.prepErr == ""
+	})
+	ui.Text(w.liveText(w.texts.Privacy)).Key("fb-privacy-line").Style(
+		style.FontSize(f.fs-1.5),
+		style.TextColor(func() style.Color { return f.pal().TextMuted }),
+	)
+	ui.Row().Style(style.Align(style.Center), style.Gap(6)).Children(func() {
+		// A link people can tab to (a focusable button), not a span.
+		if w.opt.PrivacyURL != "" {
+			f.boundLink("fb-privacy", w.liveText(w.texts.PrivacyLink), f.fs-1.5).OnClick(func() {
+				w.openURL(w.opt.PrivacyURL)
+			})
+		}
+		if w.m == nil {
+			return
+		}
+		if w.opt.PrivacyURL != "" {
+			f.muted("·")
+		}
+		w.historyCountLink(f, "fb-history")
+		dot(7, func() style.Color { return f.pal().Accent }).Tooltip(w.liveText(w.texts.NewReply)).Hidden(func() bool {
+			w.rev.Get()
+			return w.Unread() == 0
+		})
+	})
+}
+
+// progress is the sending's line and bar. Byte updates only affect the text
+// and the bar fill; the controls and progress track stay mounted.
 func (w *Window) progress(f *frame) {
-	st := w.st
-	if st.Phase == feedback.Sending && st.TotalBytes > 0 {
-		f.muted(w.tx(w.texts.Sending, "size", mb(st.SentBytes)+" / "+mb(st.TotalBytes)+" MB"))
-	} else if st.Phase == feedback.Sending {
-		f.muted(strings.TrimSpace(w.tx(w.texts.Sending, "size", "")))
-	} else {
-		f.muted(w.tx(w.texts.Preparing))
-	}
-	v := -1.0
-	if st.Phase == feedback.Sending && st.TotalBytes > 0 {
-		v = st.Fraction()
-	}
-	bar := ui.Box().Key("fb-progress").Style(
+	ui.Text(func() string {
+		w.rev.Get()
+		st := w.st
+		switch {
+		case st.Phase == feedback.Sending && st.TotalBytes > 0:
+			return w.tx(w.texts.Sending, "size", mb(st.SentBytes)+" / "+mb(st.TotalBytes)+" MB")
+		case st.Phase == feedback.Sending:
+			return strings.TrimSpace(w.tx(w.texts.Sending, "size", ""))
+		default:
+			return w.tx(w.texts.Preparing)
+		}
+	}).Style(
+		style.FontSize(f.fs-1.5),
+		style.TextColor(func() style.Color { return f.pal().TextMuted }),
+	)
+	ui.Box().Key("fb-progress").Style(
 		style.Height(4), style.Radius(2),
 		style.Background(func() style.Color { return f.pal().Separator }),
 		style.Margin(3, 0, 0, 0), style.Overflow(style.Clip),
-	).Role(ui.RoleProgress)
-	bar.Children(func() {
-		if v >= 0 {
+	).Role(ui.RoleProgress).Children(func() {
+		ui.Show(func() bool {
+			w.rev.Get()
+			return w.st.Phase == feedback.Sending && w.st.TotalBytes > 0 && w.st.SentBytes >= 0
+		}, func() {
 			ui.Box().Style(
 				style.Height(4),
-				style.Width(style.Percent(float32(v*100))),
+				style.Width(func() style.Length {
+					w.rev.Get()
+					return style.Percent(float32(w.st.Fraction() * 100))
+				}),
 				style.Background(func() style.Color { return f.pal().Accent }),
 				style.Radius(2),
 			)
-		} else {
-			ui.ProgressBar(-1.0).Style(style.Height(4))
-		}
+		}, func() { ui.ProgressBar(-1.0).Style(style.Height(4)) })
 	})
 }
 

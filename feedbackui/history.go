@@ -359,55 +359,83 @@ func (w *Window) HistoryPanel() ui.Element {
 	}
 	col := ui.Column().Key("fb-panel").Style(style.Gap(0))
 	col.Children(func() {
-		ui.Dynamic(func() {
+		ui.For(func() []feedback.HistoryEntry {
 			w.rev.Get()
-			for i, e := range w.history {
-				if i >= 5 {
-					break
-				}
-				if i > 0 {
-					ui.Box().Style(
-						style.Height(1),
-						style.Background(func() style.Color { return f.pal().Separator }),
-						style.NoShrink(true),
-					)
-				}
-				entry := e
-				b := ui.ButtonBase().Key("panel:"+entry.ID).Style(
-					style.Justify(style.Start), style.Align(style.Center), style.Gap(8), style.Padding(8, 0),
-				).Label(entry.Number + " " + entry.Summary)
-				b.Children(func() {
-					if entry.Unread() {
-						dot(7, func() style.Color { return f.pal().Accent }).Tooltip(w.tx(w.texts.NewReply))
-					}
-					ui.Text(entry.Summary).Style(
-						style.FontSize(f.fs),
-						style.TextColor(func() style.Color { return f.pal().Text }),
-						style.MaxLines(1), style.Grow(1), style.MinWidth(0),
-					)
-					f.muted(strings.Join(nonEmpty(entry.Number, w.tx(w.statusText(entry.Status))), " · ")).Style(style.NoShrink(true))
-					chevron(12, 1.4, 1, f.paintColor(func(p *Palette) style.Color { return p.TextMuted }))
-				})
-				b.OnClick(func() {
-					w.OpenThread(entry.ID)
-				})
-			}
-			if len(w.history) == 0 {
-				f.muted(w.tx(w.texts.NoHistory)).Style(style.Margin(4, 0))
-			}
-			ui.Row().Style(style.Align(style.Center), style.Gap(10), style.Margin(10, 0, 0, 0)).Children(func() {
-				f.button("fb-panel-open", w.tx(w.texts.OpenWindow)).OnClick(func() {
-					w.Open(feedback.Prefill{})
-				})
-				if len(w.history) > 0 {
-					f.link("fb-panel-history", w.tx(w.texts.HistoryCount, "count", strconv.Itoa(len(w.history))), f.fs-1).OnClick(func() {
-						w.OpenHistory()
-					})
-				}
+			return w.history[:min(len(w.history), 5)]
+		}, func(entry feedback.HistoryEntry) string { return entry.ID }, func(entry feedback.HistoryEntry) {
+			ui.Box().Style(
+				style.Height(1),
+				style.Background(func() style.Color { return f.pal().Separator }),
+				style.NoShrink(true),
+			).Hidden(func() bool {
+				w.rev.Get()
+				return len(w.history) == 0 || w.history[0].ID == entry.ID
 			})
+			b := ui.ButtonBase().Key("panel:"+entry.ID).Style(
+				style.Justify(style.Start), style.Align(style.Center), style.Gap(8), style.Padding(8, 0),
+			).Label(entry.Number + " " + entry.Summary)
+			b.Children(func() {
+				if entry.Unread() {
+					dot(7, func() style.Color { return f.pal().Accent }).Tooltip(w.liveText(w.texts.NewReply))
+				}
+				ui.Text(entry.Summary).Style(
+					style.FontSize(f.fs),
+					style.TextColor(func() style.Color { return f.pal().Text }),
+					style.MaxLines(1), style.Grow(1), style.MinWidth(0),
+				)
+				ui.Text(func() string {
+					w.rev.Get()
+					return strings.Join(nonEmpty(entry.Number, w.tx(w.statusText(entry.Status))), " · ")
+				}).Style(
+					style.FontSize(f.fs-1.5),
+					style.TextColor(func() style.Color { return f.pal().TextMuted }),
+					style.NoShrink(true),
+				)
+				chevron(12, 1.4, 1, f.paintColor(func(p *Palette) style.Color { return p.TextMuted }))
+			})
+			b.OnClick(func() { w.OpenThread(entry.ID) })
+		})
+		hasHistory := ui.NewMemo(func() bool {
+			w.rev.Get()
+			return len(w.history) > 0
+		})
+		ui.Show(func() bool { return !hasHistory.Get() }, func() {
+			ui.Text(w.liveText(w.texts.NoHistory)).Style(
+				style.FontSize(f.fs-1.5),
+				style.TextColor(func() style.Color { return f.pal().TextMuted }),
+				style.Margin(4, 0),
+			)
+		})
+		ui.Row().Style(style.Align(style.Center), style.Gap(10), style.Margin(10, 0, 0, 0)).Children(func() {
+			// A custom secondary button factory accepts a plain label, so only
+			// this button is remade if the translation changes.
+			ui.DynamicOn(w.liveText(w.texts.OpenWindow), func(label string) {
+				f.button("fb-panel-open", label).OnClick(func() { w.Open(feedback.Prefill{}) })
+			})
+			ui.Show(hasHistory, func() { w.historyCountLink(f, "fb-panel-history") })
 		})
 	})
 	return col
+}
+
+// historyCountLink keeps its focus and updates its text and accessible label
+// in place when the history count or translation changes.
+func (w *Window) historyCountLink(f *frame, key string) {
+	label := ui.NewMemo(func() string {
+		w.rev.Get()
+		return w.tx(w.texts.HistoryCount, "count", strconv.Itoa(len(w.history)))
+	})
+	f.boundLink(key, label.Get, f.fs-1).OnClick(func() { w.OpenHistory() })
+}
+
+func (f *frame) boundLink(key string, label func() string, size float32) ui.Element {
+	return ui.ButtonBase().Key(key).Style(style.Padding(0), style.NoShrink(true)).Role(ui.RoleLink).Label(label).Children(func() {
+		ui.Text(label).Style(
+			style.FontSize(size),
+			style.TextColor(func() style.Color { return f.pal().Accent }),
+			style.NoWrap(true),
+		)
+	})
 }
 
 // ReportLink is the "Report this problem…" link an app puts beside an

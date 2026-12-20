@@ -87,10 +87,10 @@ func TestThemeGridGeometryAndKeyboard(t *testing.T) {
 			t.Fatalf("preview %d does not show its native swatch", i)
 		}
 		radio, ok := tt.AccessByRole(ui.RoleRadio, name(p))
-		if !ok || !radio.Focusable || radio.Checked != (i == 0) {
+		if !ok || !radio.Focusable || radio.Checked != (i == 0) || radio.Bounds.W <= 0 || radio.Bounds.H <= 0 {
 			t.Fatalf("radio %d: %+v, found %t", i, radio, ok)
 		}
-		bounds[i] = rectOf(t, tt, name(p))
+		bounds[i] = radio.Bounds
 		if math.Abs(float64(bounds[i].W-bounds[0].W)) > 1 {
 			t.Fatalf("unequal card widths: %v and %v", bounds[0], bounds[i])
 		}
@@ -119,8 +119,11 @@ func TestThemeGridGeometryAndKeyboard(t *testing.T) {
 		t.Fatalf("selection and window theme changes remounted previews: %d", len(previews))
 	}
 	for i, p := range theme.Presets {
-		if after := rectOf(t, tt, name(p)); after != bounds[i] {
-			t.Errorf("card %q jittered: %v to %v", p.ID, bounds[i], after)
+		// Find by role: the hovered card's tooltip has the same name
+		// and Tester's name-only lookup searches overlays first.
+		radio, ok := tt.AccessByRole(ui.RoleRadio, name(p))
+		if !ok || radio.Bounds != bounds[i] {
+			t.Errorf("card %q jittered: %v to %v, found %t", p.ID, bounds[i], radio.Bounds, ok)
 		}
 	}
 }
