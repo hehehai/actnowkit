@@ -52,7 +52,7 @@ func ThemeGrid(selected *ui.Signal[string], opts ThemeGridOptions) ui.Element {
 			card := ui.ButtonBase().Key("theme-"+preset.ID).Role(ui.RoleRadio).Label(name).Tooltip(name).Checked(chosen).Style(
 				style.MinWidth(0), style.Direction(style.Vertical), style.Align(style.Stretch), style.Justify(style.Start),
 				style.Padding(px(6)+1), style.Gap(px(6)), style.Radius(px(theme.RadiusCard)),
-				style.Hover(style.Background(func() style.Color { return uikit.StyleColor(uikit.Tokens(c).Hover) })),
+				style.Hover(style.Background(style.Palette.SurfaceHover)),
 			).OnClick(func() {
 				if selected.Peek() != preset.ID {
 					selected.Set(preset.ID)

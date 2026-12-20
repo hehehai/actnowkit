@@ -123,8 +123,8 @@ func accentDot(c *ui.Context, size float32, key string, label func() string, che
 			}
 			return style.Transparent
 		}),
-		style.Hover(style.Background(func() style.Color { return uikit.StyleColor(uikit.Tokens(c).Hover) })),
-		style.Pressed(style.Background(func() style.Color { return uikit.StyleColor(uikit.Tokens(c).Pressed) })),
+		style.Hover(style.Background(style.Palette.SurfaceHover)),
+		style.Pressed(style.Background(style.Palette.SurfacePressed)),
 	)
 }
 
